@@ -1,18 +1,19 @@
 import * as Phaser from 'phaser'
+import {bindMovement,editable} from './input'
 import {blocked,box,buildings,bridges,farmer,garden,ground,H,lina,riverWidth,scenery,shore,sign,spawn,T,W} from './world'
 import {crops,ready,type Farm} from './farm'
 import {door,drawRoom,inside,room,roomBlocked,roomPlaces} from './house'
 export type Checkpoint={x:number;y:number;map?:'village'|'house'}
 export type Controls={x:number;y:number;paused:boolean;tool:number}
 export type GameHooks={farm:Farm; now:()=>number; appearance:()=>number; start?:Checkpoint; travel:()=>void; ambient?:boolean; controls:Controls; apply:(i:number,tool:number)=>void; interact:(place:string)=>void; moved:()=>void; context:(label:string)=>void}
-export type GameActions={use:()=>void; interact:()=>void; position:()=>Checkpoint; map:()=>string}
+export type GameActions={use:()=>void; interact:()=>void; position:()=>Checkpoint; map:()=>string; clearInput:()=>void}
 export function launch(parent:HTMLElement,hooks:GameHooks){
  let actions:GameActions|undefined
+ const keyboard=hooks.ambient?undefined:bindMovement(()=>!hooks.controls.paused)
  class Village extends Phaser.Scene {
   px=hooks.start&&!blocked(hooks.start.x,hooks.start.y)?hooks.start.x:spawn.x;py=hooks.start&&!blocked(hooks.start.x,hooks.start.y)?hooks.start.y:spawn.y;dir=2;moving=false;walk=0;effect=0;tile=-1;pointed=-1;clock=-1;lastFrame='';lastPrompt='';destination?:{x:number;y:number}
   inHouse=false;transitioning=false;restUntil=0;roomPng='';roomView!:Phaser.GameObjects.Image
   outdoors:Phaser.GameObjects.GameObject[]=[]
-  keys!:Record<string,Phaser.Input.Keyboard.Key>
   hero!:Phaser.GameObjects.Image
   playerTexture!:Phaser.Textures.CanvasTexture
   plots!:Phaser.Textures.CanvasTexture
@@ -54,8 +55,6 @@ export function launch(parent:HTMLElement,hooks:GameHooks){
    this.cameras.main.setBounds(0,0,W,H).setRoundPixels(true)
    this.cameras.main.startFollow(this.hero,true,.12,.12)
    this.scale.on('resize',()=>this.zoom());this.zoom()
-   const kb=this.input.keyboard!
-   this.keys=kb.addKeys('W,A,S,D,UP,LEFT,DOWN,RIGHT') as typeof this.keys
    this.input.on('pointermove',(p:Phaser.Input.Pointer)=>{p.updateWorldPoint(this.cameras.main);this.pointed=this.index(p.worldX,p.worldY)})
    this.input.on('pointerdown',(p:Phaser.Input.Pointer)=>{
     if(hooks.controls.paused||this.transitioning)return
@@ -69,7 +68,7 @@ export function launch(parent:HTMLElement,hooks:GameHooks){
    })
    this.repaint()
    if(hooks.start?.map==='house')this.setLocation(true,roomBlocked(hooks.start.x,hooks.start.y)?inside:hooks.start)
-   actions={use:()=>this.use(),interact:()=>this.interact(),position:()=>({x:this.px,y:this.py,map:this.inHouse?'house':'village'}),map:()=>this.inHouse?this.roomPng:this.mapPng}
+   actions={use:()=>this.use(),interact:()=>this.interact(),position:()=>({x:this.px,y:this.py,map:this.inHouse?'house':'village'}),map:()=>this.inHouse?this.roomPng:this.mapPng,clearInput:()=>{keyboard?.reset();this.destination=undefined}}
   }
   setLocation(home:boolean,point:{x:number;y:number}){
    this.inHouse=home;this.destination=undefined;this.pointed=-1;this.tile=-1
@@ -152,12 +151,13 @@ export function launch(parent:HTMLElement,hooks:GameHooks){
   }
   update(time:number,dt:number){
    if(!this.hero)return
-   const k=this.keys,ctrl=hooks.controls
+   const ctrl=hooks.controls
    let dx=0,dy=0
    if(hooks.ambient){this.cameras.main.setFollowOffset(Math.sin(time/5900)*15,48+Math.sin(time/7800)*11)}
-   if(!ctrl.paused&&!this.transitioning&&time>=this.restUntil){
-    dx=Number(k.D.isDown||k.RIGHT.isDown)-Number(k.A.isDown||k.LEFT.isDown)+ctrl.x
-    dy=Number(k.S.isDown||k.DOWN.isDown)-Number(k.W.isDown||k.UP.isDown)+ctrl.y
+   if(!ctrl.paused&&!editable(document.activeElement)&&!this.transitioning&&time>=this.restUntil){
+    const direction=keyboard?.vector()
+    dx=(direction?.x??0)+ctrl.x
+    dy=(direction?.y??0)+ctrl.y
     if(dx||dy){this.destination=undefined;this.pointed=-1}
     if(this.destination){dx=this.destination.x-this.px;dy=this.destination.y-this.py;if(Math.hypot(dx,dy)<3){this.destination=undefined;dx=dy=0}}
    }
@@ -195,8 +195,8 @@ export function launch(parent:HTMLElement,hooks:GameHooks){
    if(hint!==this.lastPrompt){hooks.context(hint);this.lastPrompt=hint}
   }
  }
- const game=new Phaser.Game({type:Phaser.AUTO,parent,pixelArt:true,antialias:false,backgroundColor:'#65964a',scale:{mode:Phaser.Scale.RESIZE,width:parent.clientWidth,height:parent.clientHeight},scene:Village,banner:false,audio:{noAudio:true}})
- return {destroy:()=>game.destroy(true),actions:()=>actions}
+ const game=new Phaser.Game({type:Phaser.AUTO,parent,pixelArt:true,antialias:false,backgroundColor:'#65964a',scale:{mode:Phaser.Scale.RESIZE,width:parent.clientWidth,height:parent.clientHeight},scene:Village,input:{keyboard:false},banner:false,audio:{noAudio:true}})
+ return {destroy:()=>{keyboard?.destroy();game.destroy(true)},actions:()=>actions}
 }
 
 

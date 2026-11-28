@@ -5,3 +5,5 @@ World artwork, farmer frames, crop graphics, and HUD icons are original to this 
 The supplied references informed the art direction. No supplied reference image, map, or sprite is distributed with the game. The HUD uses system fonts. Phaser, Next.js, React, Supabase JavaScript, PGlite, and other dependencies retain the licenses distributed with their packages.
 
 V3 draws the farmhouse boards, rugs, windows, furniture, appliances, plants, and lamp lighting in game/house.ts. The new item sprites are original pixel matrices in app/play.tsx. The resting effect is drawn with the existing farmer texture.
+
+Age of Kingdoms Phase 1 reuses the existing original artwork and adds no third-party assets.

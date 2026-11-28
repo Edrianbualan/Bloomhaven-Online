@@ -13,3 +13,7 @@ The additive account migration extends the authenticated save RPC with row-locke
 - Verify live registration, email delivery and cross-device saves on the dedicated Supabase project.
 - V2 extras still pending include movable furniture, hotbar drag assignment, the larger recipe roster, the expanded HUD, and additional inventory categories.
 - V3 advanced sprite customization, animal companions, house upgrades, day/night, fantasy encounters and equipment, new regions and travel, and real multiplayer are pending. The wardrobe currently offers the four existing outfits.
+
+## Age of Kingdoms Phase 1
+
+The stability patch comes from the named GitHub repository. It fixes global keyboard capture and preserves existing migrations, saves, and Gmail SMTP. The production account confirmation, recovery email, and cross-device persistence checks remain a release gate for Phase 2. Multiplayer has not been implemented in this patch.

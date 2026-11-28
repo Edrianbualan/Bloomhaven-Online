@@ -1,6 +1,6 @@
-# Bloomhaven Online V3
+# Bloomhaven Online: Age of Kingdoms
 
-Bloomhaven is a pixel-art farming RPG built with Next.js, TypeScript, and Phaser. The title screen opens onto the original village. V3 starts by completing the playable farmhouse loop from the V2 brief. Guests can keep playing the Phase 1 farm on their current browser. Configured builds also offer email accounts and server-owned farming saves.
+Bloomhaven is a pixel-art farming RPG built with Next.js, TypeScript, and Phaser. The title screen opens onto the original village. Age of Kingdoms begins with the stability update and keeps the playable farmhouse. Guests can keep playing the Phase 1 farm on their current browser. Configured builds also offer email accounts and server-owned farming saves.
 
 ## Run locally
 
@@ -25,18 +25,16 @@ Follow the garden path north to Tala Cottage and interact at the front door with
 
 Open the chest next to the east wall to see both inventories. Choose a stack and transfer a quantity or the whole stack. On desktop, drag a stack to the other panel to transfer one item. Chest items, cooked meals, energy, and the current map are included in saves. Successful account farming and chest actions are handled by the database transaction.
 
-## Set up a separate Supabase project for Bloomhaven
+## Use the existing Bloomhaven Supabase project
 
-1. Create a new project named **Bloomhaven Online** in the Supabase dashboard. Keep its database separate from CodeDojo.
-2. In the project directory, run `npx supabase login`, then `npx supabase link --project-ref YOUR_BLOOMHAVEN_PROJECT_REF`. Check the project ref against the Bloomhaven dashboard. Run `npx supabase db push --dry-run --remote` to confirm the pending migrations, then run `npx supabase db push --remote`. If you previously applied any file through SQL Editor, reconcile the migration history before running the push.
-3. In **Authentication → Providers → Email**, enable the email provider and email confirmation. Keep the standard confirmation and recovery email links. In **Authentication → URL Configuration**, set **Site URL** to your production origin. Add the following explicit callback URLs for local testing, then add the same two paths under your production origin.
-   - `http://localhost:3000/?auth=confirmation`
-   - `http://localhost:3000/?auth=recovery`
+1. Use the existing **bloomhaven-online** Supabase project. Its three baseline migrations are already applied. Leave Gmail SMTP and authentication redirect settings as configured.
+2. There are no new migrations for this release. Keep the existing migration history and rows intact.
+3. Use the existing production email redirects. For local testing, use an isolated fixture or add localhost redirect URLs only if you manage the project and need live development callbacks.
 4. Copy `.env.example` to `.env.local`. Get the URL and **publishable key** from the project's Connect dialog and set the two variables. Keep private keys and database credentials out of this file and the browser.
 5. Restart the dev server or rebuild the production export. Public configuration is compiled into the static build. Confirm that **Create account** and **Sign in** are enabled.
-6. For live email tests, use an inbox that your Supabase email configuration can deliver to. Configure custom SMTP in Authentication for delivery to external testers. The built-in email provider is limited in recipients and rate. Check current limits in the official docs linked below.
+6. For live email tests, use an inbox you control that can receive messages from the existing Gmail SMTP configuration.
 7. For a real end-to-end smoke test, register, follow the email link, choose an outfit, water and harvest a crop, buy or sell at Lina's, then return to Settings → Account settings → Sign out. Sign in to the same account from a different browser profile, verify the saved farm and checkpoint, then test password recovery from the sign-in screen.
-8. Realtime needs no setup for this release. For Phase E, plan private channels and authorization before enabling multiplayer. The current build has no room, presence, visitor, or cross-map replication code.
+8. Realtime needs no setup for this release. Phase 2 will introduce private channels and authorization. The current build has no room, presence, visitor, or cross-map replication code.
 
 Official setup references are the [Supabase Auth redirect guide](https://supabase.com/docs/guides/auth/redirect-urls), [email configuration guide](https://supabase.com/docs/guides/auth/auth-smtp), and [database migration guide](https://supabase.com/docs/guides/deployment/database-migrations).
 
@@ -50,6 +48,31 @@ Cloud farming, trades, and profile changes save after server confirmation. A che
 
 Run `npm test`, `npm run check`, and `npm run build`. The tests use embedded Postgres for migrations and SQL authorization rules, and include the original farm and map tests. A full email and two-device test requires a configured Supabase project.
 
-For GitHub, initialize Git if needed, add the source, and push it to a new Bloomhaven repository. For Vercel, import that repository, select the Next.js preset, and add the two public variables in **Project → Settings → Environment Variables** before deployment. Add the Vercel production callback URLs to Supabase and redeploy after changing either variable. The static production output is under `out` after `npm run build`. Serve it over HTTP. Vercel and Supabase quotas depend on account and plan. Email sending can require a separate SMTP provider. See [Supabase pricing](https://supabase.com/pricing) and [Vercel Hobby](https://vercel.com/docs/plans/hobby).
+Vercel's existing project remains the production target. A local static export is available under `out` after `npm run build`. Serve that directory over HTTP.
 
 
+
+## Age of Kingdoms stability milestone
+
+Keyboard movement is active only during gameplay with ordinary focus. Account forms, character names, satchel searches, and editable elements use native browser input. Gameplay keys clear when a menu opens, focus moves to an editor, or the window loses focus.
+
+For the existing GitHub and Vercel projects, apply the source changes on a review branch in Edrianbualan/Bloomhaven-Online. Run npm ci, npm test, npm run check, and npm run build. Merge the reviewed branch to trigger the existing Vercel deployment. Keep the two current public Supabase environment variables, Gmail SMTP, authentication redirects, and existing database records. The Phase 1 patch requires zero database migrations on the already configured project.
+
+To apply the ZIP to an existing clone:
+
+```powershell
+git switch -c age-of-kingdoms/stability
+# Extract the release ZIP over your Bloomhaven checkout.
+git status --short
+npm ci
+npm test
+npm run check
+npm run build
+git add --all
+git commit -m "Fix gameplay keyboard capture during text entry"
+git push -u origin age-of-kingdoms/stability
+```
+
+Open a pull request in the existing repository, check its Vercel preview, and confirm all gates before deploying through the production branch.
+
+For the live verification gate, register a dedicated test account with an inbox you control. Follow confirmation, sign in, water a crop, use the cottage chest, choose an outfit, then sign out. Sign in from another browser or device and verify its farm, energy, chest, outfit, and current map. Follow the reset link and confirm that the new password works from a clean browser session. Once real kingdoms ship, test with two separate confirmed accounts and include room-capacity, unauthorized join, disconnect, reconnect, and inventory-isolation cases. This release contains no kingdom rooms.

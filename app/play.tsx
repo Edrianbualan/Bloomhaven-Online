@@ -7,6 +7,7 @@ import type {Cloud} from '../game/cloud'
 import {home,homeAction,recipes} from '../game/home'
 import {room} from '../game/house'
 import {Backpack} from './backpack'
+import {ignoreGameplayKey} from '../game/input'
 const key='bloomhaven-mal-1'
 const names=['Hoe','Seeds','Water','Harvest']
 const goals=['Find your feet','Prepare a rough plot','Plant your first seed','Water a seedling','Pick a ripe crop','Buy seeds from Lina','Sell a crop to Lina']
@@ -122,6 +123,7 @@ export default function Play({cloud,backdrop=false,returnToWelcome,logout,sugges
   if(name==='Bed'){houseAction('rest');return}
   if(name==='Cupboard')name='Kitchen'
   if(name==='Map'){setTownMap(game.current?.actions()?.map()||'');setPosition(game.current?.actions()?.position()||spawn)}
+  game.current?.actions()?.clearInput()
   controls.current.paused=!!name;controls.current.x=0;controls.current.y=0;setPanel(name)
  }
  useEffect(()=>{
@@ -166,7 +168,7 @@ export default function Play({cloud,backdrop=false,returnToWelcome,logout,sugges
  },[])
  useEffect(()=>{
   function keyboard(event:KeyboardEvent){
-   if(backdrop||panel==='Create character'||event.repeat||['SELECT','INPUT','TEXTAREA'].includes((event.target as HTMLElement)?.tagName))return
+   if(backdrop||panel==='Create character'||event.repeat||ignoreGameplayKey(event))return
    const k=event.key.toLowerCase()
    if(k==='escape'){menu(panel?'':'Settings');return}
    if(k==='i'){menu(panel==='Satchel'?'':'Satchel');return}

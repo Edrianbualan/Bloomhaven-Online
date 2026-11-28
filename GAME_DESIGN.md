@@ -13,3 +13,5 @@ The cloud server stores authoritative farm mutations and wall-clock timestamps. 
 The indoor map is 240 by 176 scene pixels. The player crosses an entry checkpoint through a camera fade. The furniture bounds leave independent paths along both side walls and below the dining rug. The south door restores the village position outside Tala Cottage. Guest saves retain that map and position locally. Account saves use the same checkpoint API with a map field.
 
 Each successful farming action consumes two energy. The bed restores the energy bar without advancing the clock. Four recipes tie the kitchen to the outdoor harvest. The private chest stores stackable seeds, crops, and cooked meals. Tool ownership remains with the farmer.
+
+Gameplay and text entry are separate input states. When any form or text editor owns focus, movement and gameplay shortcuts are inactive. Re-entering the world requires a fresh movement press, while the mobile joystick remains available during gameplay.
