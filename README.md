@@ -1,4 +1,6 @@
-# Bloomhaven Online: Age of Kingdoms
+# Bloomhaven Online: Age of Kingdoms V5
+
+[Start with the current V5 setup and test guide](V5_RELEASE.md). The Phase 1 notes below describe a prior release.
 
 Bloomhaven is a pixel-art farming RPG built with Next.js, TypeScript, and Phaser. The title screen opens onto the original village. Age of Kingdoms begins with the stability update and keeps the playable farmhouse. Guests can keep playing the Phase 1 farm on their current browser. Configured builds also offer email accounts and server-owned farming saves.
 
@@ -76,3 +78,7 @@ git push -u origin age-of-kingdoms/stability
 Open a pull request in the existing repository, check its Vercel preview, and confirm all gates before deploying through the production branch.
 
 For the live verification gate, register a dedicated test account with an inbox you control. Follow confirmation, sign in, water a crop, use the cottage chest, choose an outfit, then sign out. Sign in from another browser or device and verify its farm, energy, chest, outfit, and current map. Follow the reset link and confirm that the new password works from a clean browser session. Once real kingdoms ship, test with two separate confirmed accounts and include room-capacity, unauthorized join, disconnect, reconnect, and inventory-isolation cases. This release contains no kingdom rooms.
+
+## Age of Kingdoms V5
+
+See [the V5 release and migration guide](V5_RELEASE.md) before deploying. Its existing-project update uses two new additive migrations and keeps Gmail SMTP and the two public environment variables.

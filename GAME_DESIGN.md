@@ -15,3 +15,9 @@ The indoor map is 240 by 176 scene pixels. The player crosses an entry checkpoin
 Each successful farming action consumes two energy. The bed restores the energy bar without advancing the clock. Four recipes tie the kitchen to the outdoor harvest. The private chest stores stackable seeds, crops, and cooked meals. Tool ownership remains with the farmer.
 
 Gameplay and text entry are separate input states. When any form or text editor owns focus, movement and gameplay shortcuts are inactive. Re-entering the world requires a fresh movement press, while the mobile joystick remains available during gameplay.
+
+## V5 kingdom play
+
+Players retain a single active kingdom membership. Rooms hold eight members, including offline members. The owner shares a random invitation code privately. Membership changes rotate the departed realm's topic so active members switch away from the old channel. Movement payloads are ephemeral client visuals. The public directory counts distinct authenticated users with an active heartbeat lease. The royal garden persists one contribution per kingdom member and stops after eight flowers. Its state is stored in Postgres.
+
+Tala Keep sits west of the farm. Its throne hall, library, gallery and council table share one walkable interior. The market sits along the settlement's east road. Mara, Ivo, Amihan and Sela walk from home to work and back according to a common game clock. They are scheduled NPCs and never count toward online presence.

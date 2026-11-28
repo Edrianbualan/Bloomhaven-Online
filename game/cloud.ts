@@ -1,11 +1,16 @@
 import {createClient} from '@supabase/supabase-js'
 import type {Farm} from './farm'
 import type {Checkpoint} from './engine'
+import type {Action,KingdomArgs,KingdomDirectory} from './kingdom'
 
 const url=process.env.NEXT_PUBLIC_SUPABASE_URL
 const key=process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
 export const configured=!!url && !!key
+export type Profession='Farmer'|'Merchant'|'Builder'|'Explorer'
+export type ProfessionProgress={chosen:Profession;xp:Record<Profession,number>}
 type Database={public:{Tables:Record<never,never>;Views:Record<never,never>;Functions:{
+ bloomhaven_kingdom:{Args:{operation:Action;args:KingdomArgs};Returns:KingdomDirectory}
+ bloomhaven_profession:{Args:{operation:'read'|'choose'|'keep';choice:Profession|null};Returns:ProfessionProgress}
  bloomhaven_save:{Args:{operation:Operation;expected_revision:number|null;args:Args};Returns:Save}
 }}}
 let client:ReturnType<typeof createClient<Database>>|undefined
@@ -39,5 +44,15 @@ export async function request(operation:Operation,revision:number|null=null,args
  const {data,error}=await client.rpc('bloomhaven_save',{operation,expected_revision:revision,args})
  if(error)throw new Error(error.message)
  if(!data)throw new Error('The cloud server returned an empty save.')
+ return data
+}
+
+
+export async function profession(operation:'read'|'choose'|'keep',choice:Profession|null=null){
+ const client=authClient()
+ if(!client)throw new Error('Sign in to choose a profession.')
+ const {data,error}=await client.rpc('bloomhaven_profession',{operation,choice})
+ if(error)throw new Error(error.message)
+ if(!data)throw new Error('The profession service returned no data.')
  return data
 }

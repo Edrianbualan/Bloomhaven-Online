@@ -17,3 +17,12 @@ The additive account migration extends the authenticated save RPC with row-locke
 ## Age of Kingdoms Phase 1
 
 The stability patch comes from the named GitHub repository. It fixes global keyboard capture and preserves existing migrations, saves, and Gmail SMTP. The production account confirmation, recovery email, and cross-device persistence checks remain a release gate for Phase 2. Multiplayer has not been implemented in this patch.
+
+## Age of Kingdoms V5
+
+- Implemented a kingdom directory, eight-member public and private rooms, invitation-code joining, membership changes, private Realtime Broadcast and Presence, movement interpolation, topic rotation, session lease counts, and a shared garden.
+- Added the walkable Tala Keep, a striped market stall, smithy, bakery, tavern, paths, and four scheduled villagers. Lina trades at the marketplace. The smithy, bakery, and tavern currently offer informational interactions.
+- Guest and authenticated farms, wardrobes, recipes, storage, and progression use their existing saves. Private farmhouses remain isolated.
+- Managed Supabase Realtime and production Vercel deployment still need verification. The browser and SQL test notes describe the local environment used for this release.
+- Farmer, Merchant, Builder, and Explorer have persistent choices, skill XP, levels, and cosmetic titles. The other eight requested professions and advanced sprite customization remain pending.
+- Pets, dragons, equipment upgrades, personal and community building upgrades, fantasy adventures, and additional regions remain pending.
