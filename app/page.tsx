@@ -84,11 +84,11 @@ export default function Lobby(){
  const isForm=['signup','login','forgot','reset'].includes(screen)
  return <>
   <Play key="backdrop" backdrop/>
-  <div className="curtain welcome">
+  <div className={screen==='welcome'?'curtain welcome kingdomWelcome':'curtain welcome'}>
    <section className="dialog frame welcomeDialog" aria-label={screens[screen]}>
     <div className="welcomeMark" aria-hidden="true"><i/><i/><i/></div>
-    <h1>{screens[screen]}</h1>
-    {screen==='welcome'&&<p>A farm of your own on the banks of the Malaya River.</p>}
+    <h1>{screens[screen]}{screen==='welcome'&&<span>Age of Kingdoms</span>}</h1>
+    {screen==='welcome'&&<p>Explore seven regions, meet working villagers, and raise your own dragon.</p>}
     {session&&!isReset?<div className="settings"><span>{message?'Cloud farm unavailable':'Opening your farm…'}</span>{!!message&&<button onClick={()=>{setMessage('');setRetry(n=>n+1)}}>Retry</button>}<button onClick={()=>void logout().catch(()=>setMessage('Sign-out failed. Try again.'))}>Sign out</button></div>:screen==='welcome'?<div className="welcomeButtons">
      <button className="primary" onClick={()=>setGuest(true)}>Play as guest</button>
      <button disabled={!configured} onClick={()=>open('signup')}>Create account</button><button disabled={!configured} onClick={()=>open('login')}>Sign in</button>
@@ -101,6 +101,7 @@ export default function Lobby(){
      {screen==='login'&&<button type="button" onClick={()=>open('forgot')}>Forgot password?</button>}
      <button type="button" onClick={()=>{if(isReset&&session){void logout().catch(()=>setMessage('Sign-out failed. Try again.'))}else{setRecoveryReady(false);open('welcome')}}}>Back</button>
     </form>:<button onClick={()=>open('login')}>Return to sign in</button>}
+    {screen==='welcome'&&<p className="titleVersion">V6 · Major World Expansion</p>}
     {help&&screen==='welcome'&&<p>Use WASD, the arrow keys, or the touch joystick to move. Choose a tool and press Space or tap a plot to work it. Press E or tap Talk near Lina to trade.</p>}
     {!configured&&screen==='welcome'&&<p className="accountNote">Guest saves stay on this device. Cloud accounts require a configured server.</p>}
     {isReset&&!recoveryReady&&!message&&<p role="status">Open the recovery link from your email to continue.</p>}

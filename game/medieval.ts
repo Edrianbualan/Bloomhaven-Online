@@ -1,17 +1,20 @@
 export const keep={x:241,y:410}
 export const market={x:595,y:295}
 export const royalGarden={x:577,y:363}
-export const castleRoom={w:288,h:208}
-export const castleEntry={x:144,y:177}
-export const castleExit={x:144,y:189}
+export const castleRoom={w:400,h:248}
+export const castleEntry={x:144,y:218}
+export const castleExit={x:144,y:231}
 export const hallFixtures=[
  {name:'Throne of Tala',x:144,y:58,w:37,h:29},
  {name:'Royal library',x:70,y:74,w:53,h:18},
  {name:'Royal gallery',x:215,y:74,w:53,h:18},
  {name:'Council table',x:221,y:130,w:57,h:26},
+ {name:'Royal pantry',x:324,y:85,w:60,h:26},
+ {name:'Guest quarters',x:353,y:130,w:35,h:41},
+ {name:'Dragon quarters',x:310,y:183,w:53,h:26},
 ]
 export function castleBlocked(x:number,y:number){
- return x<24||x>264||y<41||y>194||hallFixtures.some(p=>Math.abs(p.x-x)<p.w/2+2&&y>p.y-p.h+6&&y<p.y+3)
+ return x<24||x>376||y<41||y>237||(x>263&&x<284&&(y<102||y>155))||hallFixtures.some(p=>Math.abs(p.x-x)<p.w/2+2&&y>p.y-p.h+6&&y<p.y+3)
 }
 export function castleExterior(c:CanvasRenderingContext2D){
  const r=(x:number,y:number,w:number,h:number,fill:string)=>{c.fillStyle=fill;c.fillRect(x+keep.x,y+keep.y,w,h)}
@@ -41,12 +44,17 @@ export function castleExterior(c:CanvasRenderingContext2D){
 }
 export function drawCastle(c:CanvasRenderingContext2D){
  const r=(x:number,y:number,w:number,h:number,fill:string)=>{c.fillStyle=fill;c.fillRect(x,y,w,h)}
- r(0,0,288,208,'#2e383d');r(18,12,252,188,'#57656b')
- for(let y=15;y<199;y+=7)for(let x=20+(y%2)*4;x<262;x+=10){
-  r(x,y,Math.min(9,264-x),6,['#707f7f','#798785','#87908b'][(x+y)%3]);r(x,y,6,1,'#9da89b')
+ r(0,0,400,248,'#2e383d');r(18,12,360,229,'#57656b')
+ r(265,19,18,84,'#454854');r(265,154,18,87,'#454854')
+ for(let y=15;y<239;y+=7)for(let x=20+(y%2)*4;x<375;x+=10){
+  r(x,y,Math.min(9,377-x),6,['#707f7f','#798785','#87908b'][(x+y)%3]);r(x,y,6,1,'#9da89b')
  }
- r(98,45,92,133,'#4f4d59');r(102,47,84,130,'#a06c65');r(110,49,68,126,'#905460')
- for(const x of [106,180])for(let y=52;y<173;y+=5)r(x,y,2,3,'#d6ae7c')
+ r(265,19,18,84,'#454854');r(265,154,18,87,'#454854')
+ for(let k=0;k<15;k++){const y=23+k*5;r(268,y,13,2,'#707078');r(268,155+k*5,13,2,'#707078')}
+ r(282,45,93,148,'#495f5e')
+ for(let y=48;y<191;y+=7)for(let x=286;x<374;x+=10){r(x,y,8,5,'#64817d');r(x,y,7,1,'#95a293')}
+ r(98,45,92,171,'#4f4d59');r(102,47,84,168,'#a06c65');r(110,49,68,164,'#905460')
+ for(const x of [106,180])for(let y=52;y<211;y+=5)r(x,y,2,3,'#d6ae7c')
  for(const p of hallFixtures){
   const x=p.x-p.w/2,y=p.y-p.h
   r(x-2,y-2,p.w+4,p.h+4,'#4a3941');r(x,y,p.w,p.h,'#8b6554');r(x+3,y+2,p.w-6,2,'#c29c70')
@@ -62,7 +70,9 @@ export function drawCastle(c:CanvasRenderingContext2D){
   for(let n=14;n>3;n-=3){c.globalAlpha=.07;r(x-n,y-n,n*2,n*2,'#ffcf89')}
   c.globalAlpha=1;r(x-2,y-2,5,8,'#795551');r(x-1,y-4,3,5,'#f3c779')
  }
- r(130,189,28,9,'#b1a78d');r(132,192,24,3,'#d2b88a')
+ r(130,231,28,9,'#b1a78d');r(132,234,24,3,'#d2b88a')
+ r(263,104,24,47,'#929286');r(269,107,10,41,'#bab39f')
+ for(const x of [291,369]){r(x,36,4,12,'#e9be78');r(x-1,47,6,3,'#855b50')}
 }
 
 export function marketStall(c:CanvasRenderingContext2D){

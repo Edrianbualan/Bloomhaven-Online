@@ -1,10 +1,12 @@
+import {castleRoom} from './medieval'
+import {REGION_W,REGION_H,regionById,type RegionId} from './regions'
 import {authClient} from './cloud'
 import type {RealtimeChannel} from '@supabase/supabase-js'
 export type Kingdom={id:string;name:string;description:string;public:boolean;owned:boolean;capacity:number;members:number;online:number;code?:string;topic?:string;garden?:number;contributed?:boolean}
 export type KingdomDirectory={rooms:Kingdom[];active:Kingdom|null;player:string}
 export type Action='list'|'create'|'join'|'leave'|'heartbeat'|'disconnect'|'garden'
 export type KingdomArgs=Record<string,string>
-export type Avatar={x:number;y:number;dir:number;moving:boolean;outfit:number;map:'village'|'house'|'castle';name:string}
+export type Avatar={x:number;y:number;dir:number;moving:boolean;outfit:number;map:'village'|'house'|'castle'|RegionId;name:string;dragon?:{kind:number;stage:number}}
 export type Peer=Avatar&{session:string;player:string;seen:number}
 export type LinkStatus='Connecting'|'Connected'|'Reconnecting'|'Offline'
 type Packet=Avatar&{session:string;player:string}
@@ -12,9 +14,9 @@ const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export function avatarPacket(input:unknown):input is Packet{
  if(!input||typeof input!=='object')return false
  const p=input as Partial<Packet>
- const limit=p.map==='castle'?[288,208]:[896,640]
+ const limit=p.map==='castle'?[castleRoom.w,castleRoom.h]:regionById(p.map)?[REGION_W,REGION_H]:[896,640]
  return typeof p.session==='string'&&uuid.test(p.session)&&typeof p.player==='string'&&uuid.test(p.player)&&
-  typeof p.name==='string'&&p.name.length<=24&&typeof p.moving==='boolean'&&(p.map==='village'||p.map==='house'||p.map==='castle')&&
+  typeof p.name==='string'&&p.name.length<=24&&typeof p.moving==='boolean'&&(p.map==='village'||p.map==='house'||p.map==='castle'||!!regionById(p.map))&&(!p.dragon||(Number.isInteger(p.dragon.kind)&&p.dragon.kind>=0&&p.dragon.kind<7&&Number.isInteger(p.dragon.stage)&&p.dragon.stage>=0&&p.dragon.stage<=2))&&
   Number.isInteger(p.outfit)&&p.outfit!>=0&&p.outfit!<=3&&Number.isInteger(p.dir)&&p.dir!>=0&&p.dir!<=3&&
   Number.isFinite(p.x)&&p.x!>=0&&p.x!<=limit[0]&&Number.isFinite(p.y)&&p.y!>=0&&p.y!<=limit[1]
 }

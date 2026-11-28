@@ -1,28 +1,14 @@
-# Project status
+# Project status — Age of Kingdoms V6
 
-## V3 farmhouse milestone
-
-The original village and farm remain playable in guest mode. Tala Cottage now has an interactive door, an indoor tilemap, furniture collision, and a return door. The bed restores farming energy, the wardrobe applies one of four palettes, and the kitchen cooks four meals from collected crops. Food can be eaten at the table or from the satchel.
-
-The redesigned satchel supports tools, seeds, crops, and food. The chest has 40 stack slots with quantity transfers, full-stack transfers, search, category filters, sorting, and single-item drag and drop. The guest save keeps older farm and inventory data and adds house position, stored items, meals, energy, and the selected wardrobe palette. Existing account saves receive these new fields as gameplay uses them.
-
-The additive account migration extends the authenticated save RPC with row-locked, revision-checked transfers, cooking, energy, and indoor checkpoints. The previous RPC is no longer exposed to authenticated browser callers. The app still needs a dedicated production Supabase connection. Guest mode is available while that setup is pending.
-
-## Remaining work
-
-- Verify live registration, email delivery and cross-device saves on the dedicated Supabase project.
-- V2 extras still pending include movable furniture, hotbar drag assignment, the larger recipe roster, the expanded HUD, and additional inventory categories.
-- V3 advanced sprite customization, animal companions, house upgrades, day/night, fantasy encounters and equipment, new regions and travel, and real multiplayer are pending. The wardrobe currently offers the four existing outfits.
-
-## Age of Kingdoms Phase 1
-
-The stability patch comes from the named GitHub repository. It fixes global keyboard capture and preserves existing migrations, saves, and Gmail SMTP. The production account confirmation, recovery email, and cross-device persistence checks remain a release gate for Phase 2. Multiplayer has not been implemented in this patch.
-
-## Age of Kingdoms V5
-
-- Implemented a kingdom directory, eight-member public and private rooms, invitation-code joining, membership changes, private Realtime Broadcast and Presence, movement interpolation, topic rotation, session lease counts, and a shared garden.
-- Added the walkable Tala Keep, a striped market stall, smithy, bakery, tavern, paths, and four scheduled villagers. Lina trades at the marketplace. The smithy, bakery, and tavern currently offer informational interactions.
-- Guest and authenticated farms, wardrobes, recipes, storage, and progression use their existing saves. Private farmhouses remain isolated.
-- Managed Supabase Realtime and production Vercel deployment still need verification. The browser and SQL test notes describe the local environment used for this release.
-- Farmer, Merchant, Builder, and Explorer have persistent choices, skill XP, levels, and cosmetic titles. The other eight requested professions and advanced sprite customization remain pending.
-- Pets, dragons, equipment upgrades, personal and community building upgrades, fantasy adventures, and additional regions remain pending.
+| Feature | Status |
+| --- | --- |
+| World expansion | Seven new connected outdoor maps, each 1,360 × 1,152, with walkable trails, collision, bridges, themed terrain, a travel stone and a discoverable gathering landmark. Measured new walkable area exceeds 17 original full map areas. Only nearby terrain chunks are rendered and retained. Regional layouts share a trail-and-landmark structure. More local settlements and gameplay activities are pending. |
+| Main menu | Redesigned title layout, animated castle and dragon backdrop, release marker, and preserved auth and guest flows. The kingdom browser, profession selection and other account controls remain available in-game. |
+| Villagers | 20 named, independently offset schedules in the starting village. Collision-routed commuting, sleeping, work, break, shopping, social and return states. Job-specific effects for farming, fishing, building, crafting, goods and keeper care. These effects are ambient and do not alter personal crops. Guard patrols and additional indoor jobs are partial. |
+| Dragons | Seven original species palettes, hatchling, young and adult sprites, sanctuary flight animation, egg selection, naming, following, ration care, persisted ownership, and regional multiplayer visuals. Magical powers and dragon-assisted travel are pending. |
+| Castle | Enlarged main keep with enterable throne hall, library, gallery, and an east wing with pantry, guest and dragon quarters. Additional building interiors and their workstations are pending. |
+| Smithy | Eight equipment tiers, prices, atomically saved upgrade purchases, and an equipped sprite. Arcana is descriptive. Fantasy encounters and separate workshop interior are pending. |
+| Professions | Existing Farmer, Merchant, Builder and Explorer choices, XP and titles remain available. Eight additional professions and advanced appearance creation are pending. |
+| Multiplayer | Existing room directory, private invitations, presence and interpolation with new regional and dragon data. The managed Supabase and two-network production test remains pending. Reporting, blocking and preset messages are pending. |
+| House and kingdom development | Existing farmer houses, shared gardens, and private storage remain. Housing levels and multi-stage kingdom upgrades are pending. |
+| Production | Source ZIP only. Existing GitHub, Vercel, Supabase data and Gmail SMTP have not been changed by this release. See V6_RELEASE.md. |

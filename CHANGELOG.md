@@ -30,3 +30,19 @@ Production guest browser checks passed for farming, timed harvest, trading, save
 - Two independent Edge sessions used the actual Supabase JavaScript client with a local Auth and WebSocket protocol fixture and real migration SQL. Verified public and private joining, invalid codes, two-player presence, mutually rendered avatars, movement and outfits, a shared garden contribution from the game's UI, presence removal on leave, a fresh session on reload, castle entry and exit, and the Explorer level reward.
 - Production Supabase and Vercel were outside this local test. Apply migrations 004 and 005 to the existing project and perform the two-device rollout check in V5_RELEASE.md.
 - TypeScript and the production static build passed. Production guest browser checks also passed for farming, timed harvest, trading, reload persistence, farmhouse travel, storage, cooking, wardrobe, and mobile door and satchel controls.
+
+## Age of Kingdoms V6
+
+- Added seven chunk-rendered outdoor regions, region-sensitive multiplayer avatars, travel stones, a zoomable atlas, landmark discoveries, and rations.
+- Added the sanctuary, seven animated dragon species, naming, companion following, friendship, three growth stages, cloud saves, and regional Broadcast data.
+- Enlarged Tala Keep's exterior and interior. Added the east wing and extended NPC schedules to 20 villagers with profession effects.
+- Added eight collectible smithy equipment tiers and validated upgrades against real coins and rations.
+- Redesigned the title screen and added a visible V6 marker. Preserved the existing farms, inputs, stores, sign-in, and recovery flows.
+- Added migration 202611280006_journeys.sql and test coverage for terrain area, NPC schedules, journey access, equipment costs and dragon ownership. Configuration names are unchanged.
+
+### V6 verification
+
+- Ten automated tests passed, including measured walkable area, all 20 villager schedules and routes, the additive PostgreSQL migrations and permissions, guest farm and home rules, kingdom authorization, and transaction validation for journeys, dragons and smithy upgrades.
+- The two-browser suite signed in separately through a local Auth and Realtime protocol fixture with real migration SQL. It covered joining by code, presence, movement, regional companions, reload and isolated dragon ownership. Managed Supabase and external-device networking remain unverified.
+- The Auth browser suite exercised registration, confirmation, sign-in, password recovery, save reload, sign-out and text-entry behavior with a local fixture. Production email delivery was outside that test.
+- TypeScript and the production static build passed. Edge browser checks visited all seven new regions, walked to the sanctuary, named and hatched a dragon, fed it, verified guest reload persistence, purchased the first smithy tier, and entered the expanded keep.

@@ -95,7 +95,7 @@ const testPassword='Village-test9'
     json(200,{access_token:jwt(u.id),token_type:'bearer',refresh_token:'test-'+u.name,expires_in:3600,user:{id:u.id,email:u.email,role:'authenticated',aud:'authenticated',created_at:new Date().toISOString(),user_metadata:{}}});return
    }
    const fn=path.split('/').at(-1)
-   if(['bloomhaven_save','bloomhaven_kingdom','bloomhaven_profession'].includes(fn)){
+   if(['bloomhaven_save','bloomhaven_kingdom','bloomhaven_profession','bloomhaven_journey'].includes(fn)){
     const id=identity(req.headers.authorization||'')
     if(!users.some(u=>u.id===id)){json(401,{message:'Test session required'});return}
     json(200,await rpc(id,fn,data));return
@@ -184,8 +184,31 @@ const testPassword='Village-test9'
   for(let i=0;i<12&&!positions.some(x=>x.player===users[0].id&&x.map==='castle');i++)await p.waitForTimeout(250)
   assert.ok(positions.some(x=>x.player===users[0].id&&x.map==='castle'))
   await close(a);await a.keyboard.press('e');await a.locator('.feedback').filter({hasText:'Enter Tala Keep'}).waitFor()
+  await a.keyboard.press('j')
+  await a.getByRole('dialog',{name:'World atlas'}).waitFor()
+  await close(a)
+  const firstUser=users[0].id,secondUser=users[1].id
+  const moveToSanctuary=async id=>{
+   await rpc(id,'bloomhaven_journey',{operation:'travel',args:{region:'dragonreach'}})
+   await rpc(id,'bloomhaven_journey',{operation:'position',args:{region:'dragonreach',x:640,y:555}})
+  }
+  await a.context().close();await p.context().close()
+  await new Promise(resolve=>setTimeout(resolve,750))
+  await moveToSanctuary(firstUser);await moveToSanctuary(secondUser)
+  a=await start(users[0]);const dragonPeer=await start(users[1]);await close(a);await close(dragonPeer)
+  await a.locator('.feedback').filter({hasText:'Dragon sanctuary'}).waitFor()
+  await a.keyboard.press('e');await a.getByRole('button',{name:'Gather ration'}).click()
+  await a.getByLabel('Dragon name').pressSequentially('Wassa')
+  await a.getByRole('button',{name:'Hatch egg'}).click()
+  await a.getByRole('button',{name:'Manage dragon'}).waitFor()
+  await close(a)
+  await waitName(dragonPeer,'Tala')
+  for(let i=0;i<16&&!positions.some(x=>x.player===firstUser&&x.map==='dragonreach'&&x.dragon?.kind===0);i++)await a.waitForTimeout(250)
+  assert.ok(positions.some(x=>x.player===firstUser&&x.map==='dragonreach'&&x.dragon?.kind===0))
+  assert.equal((await rpc(firstUser,'bloomhaven_journey',{operation:'read',args:{}})).dragon.name,'Wassa')
+  assert.equal((await rpc(secondUser,'bloomhaven_journey',{operation:'read',args:{}})).dragon,null)
   assert.deepEqual(errors,[])
-  console.log('PASS two signed-in Edge browser sessions: public join, private creation, rejected bad invitation, accepted code, presence, remote canvas names, movement and outfit broadcast, durable shared garden, leave, topic rotation, rejoin, reload, castle entry and exit, and persistent Explorer level.')
+  console.log('PASS two signed-in Edge browser sessions: public join, private creation, rejected bad invitation, accepted code, presence, remote canvas names, movement and outfit broadcast, durable shared garden, leave, topic rotation, rejoin, reload, castle entry and exit, Explorer level, cloud dragon hatching, companion broadcast in Dragon’s Reach, and separate dragon ownership.')
  }finally{
   await b.close();for(const ws of sockets.clients)ws.terminate();await new Promise(resolve=>server.close(resolve));await db.close()
  }

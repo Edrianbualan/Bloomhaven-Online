@@ -82,3 +82,7 @@ For the live verification gate, register a dedicated test account with an inbox 
 ## Age of Kingdoms V5
 
 See [the V5 release and migration guide](V5_RELEASE.md) before deploying. Its existing-project update uses two new additive migrations and keeps Gmail SMTP and the two public environment variables.
+
+## V6
+
+[Read the V6 expansion, migration, and test guide](V6_RELEASE.md). The V5 guide describes the previous release and contains the local Realtime test setup.

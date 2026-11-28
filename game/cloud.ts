@@ -8,8 +8,10 @@ const key=process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
 export const configured=!!url && !!key
 export type Profession='Farmer'|'Merchant'|'Builder'|'Explorer'
 export type ProfessionProgress={chosen:Profession;xp:Record<Profession,number>}
+import type {Journey,JourneyOp,JourneyArgs} from './journey'
 type Database={public:{Tables:Record<never,never>;Views:Record<never,never>;Functions:{
  bloomhaven_kingdom:{Args:{operation:Action;args:KingdomArgs};Returns:KingdomDirectory}
+ bloomhaven_journey:{Args:{operation:JourneyOp;args:JourneyArgs};Returns:Journey}
  bloomhaven_profession:{Args:{operation:'read'|'choose'|'keep';choice:Profession|null};Returns:ProfessionProgress}
  bloomhaven_save:{Args:{operation:Operation;expected_revision:number|null;args:Args};Returns:Save}
 }}}

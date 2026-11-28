@@ -3,21 +3,29 @@ import {bindMovement,editable} from './input'
 import {blocked,box,buildings,bridges,farmer,garden,ground,H,lina,riverWidth,scenery,shore,sign,spawn,T,W} from './world'
 import {crops,ready,type Farm} from './farm'
 import {door,drawRoom,inside,room,roomBlocked,roomPlaces} from './house'
-import {castleBlocked,castleEntry,castleExit,castleRoom,drawCastle,hallFixtures,keep,market,royalGarden} from './medieval'
+import {castleBlocked,castleEntry,castleExit,castleExterior,castleRoom,drawCastle,hallFixtures,keep,market,royalGarden} from './medieval'
 import {routine,villageRoute,villagers} from './villagers'
 import type {Avatar,Peer} from './kingdom'
-export type Checkpoint={x:number;y:number;map?:'village'|'house'|'castle'}
+import {CHUNK,REGION_W,REGION_H,gate,trailEntry,trailGate,trailSite,outdoorsBlocked,paintChunk,paintDragon,regionById,type RegionId} from './regions'
+import {blades,dragonStage,type Dragon} from './journey'
+export type Checkpoint={x:number;y:number;map?:'village'|'house'|'castle'|RegionId}
 export type Controls={x:number;y:number;paused:boolean;tool:number}
-export type GameHooks={farm:Farm; now:()=>number; appearance:()=>number; start?:Checkpoint; peers:()=>ReadonlyMap<string,Peer>; villageGarden:()=>number; travel:()=>void; ambient?:boolean; controls:Controls; apply:(i:number,tool:number)=>void; interact:(place:string)=>void; moved:()=>void; context:(label:string)=>void}
-export type GameActions={use:()=>void; interact:()=>void; position:()=>Checkpoint; map:()=>string; clearInput:()=>void; avatar:()=>Omit<Avatar,'name'>}
+export type GameHooks={farm:Farm; now:()=>number; appearance:()=>number; start?:Checkpoint; dragon:()=>Dragon|null; blade:()=>number; peers:()=>ReadonlyMap<string,Peer>; villageGarden:()=>number; travel:()=>void; ambient?:boolean; controls:Controls; apply:(i:number,tool:number)=>void; interact:(place:string)=>void; moved:()=>void; context:(label:string)=>void}
+export type GameActions={use:()=>void; interact:()=>void; position:()=>Checkpoint; map:()=>string; clearInput:()=>void; avatar:()=>Omit<Avatar,'name'>; go:(zone:'village'|RegionId)=>void}
 export function launch(parent:HTMLElement,hooks:GameHooks){
  let actions:GameActions|undefined
  const keyboard=hooks.ambient?undefined:bindMovement(()=>!hooks.controls.paused)
  class Village extends Phaser.Scene {
   px=hooks.start&&!blocked(hooks.start.x,hooks.start.y)?hooks.start.x:spawn.x;py=hooks.start&&!blocked(hooks.start.x,hooks.start.y)?hooks.start.y:spawn.y;dir=2;moving=false;walk=0;effect=0;tile=-1;pointed=-1;clock=-1;lastFrame='';lastPrompt='';destination?:{x:number;y:number}
+  region?:RegionId
+  chunks=new Map<string,{view:Phaser.GameObjects.Image}>()
+  chunkCenter=''
+  companion!:Phaser.GameObjects.Image
+  sanctuary!:Phaser.GameObjects.Image
   inHouse=false;inCastle=false;castleView!:Phaser.GameObjects.Image;castlePng=''
   gardenView!:Phaser.Textures.CanvasTexture;gardenCount=-1
-  avatars=new Map<string,{sprite:Phaser.GameObjects.Image;label:Phaser.GameObjects.Text}>()
+  avatars=new Map<string,{sprite:Phaser.GameObjects.Image;label:Phaser.GameObjects.Text;dragon:Phaser.GameObjects.Image}>()
+  workMarks!:Phaser.GameObjects.Graphics
   villagers: {sprite:Phaser.GameObjects.Image;route:ReturnType<typeof villageRoute>;visible:boolean}[]=[]
   transitioning=false;restUntil=0;roomPng='';roomView!:Phaser.GameObjects.Image
   outdoors:Phaser.GameObjects.GameObject[]=[]
@@ -47,6 +55,11 @@ export function launch(parent:HTMLElement,hooks:GameHooks){
     item.draw(mapContext)
    })
    this.textures.getTextureKeys().filter(k=>k.startsWith('scenery')).forEach(k=>(this.textures.get(k) as Phaser.Textures.CanvasTexture).refresh())
+   const keepArt=this.texture('tala-keep-exterior',184,136)
+   const k=keepArt.context;k.save();k.translate(92,127);k.scale(1.47,1.34);k.translate(-keep.x,-keep.y);castleExterior(k);k.restore()
+   keepArt.refresh()
+   this.add.image(keep.x-92,keep.y-127,'tala-keep-exterior').setOrigin(0).setDepth(keep.y)
+   mapContext.drawImage(keepArt.canvas,keep.x-92,keep.y-127)
    mapContext.fillStyle='#a47852';mapContext.fillRect(garden.x,garden.y,128,96);this.mapPng=map.toDataURL()
    this.plots=this.texture('garden',128,96)
    this.add.image(garden.x,garden.y,'garden').setOrigin(0).setDepth(-95)
@@ -69,9 +82,12 @@ export function launch(parent:HTMLElement,hooks:GameHooks){
    }
    avatars.refresh()
    this.villagers=villagers.map(v=>({route:villageRoute(v.home,v.work),sprite:this.add.image(v.home[0],v.home[1],'movement-atlas',v.outfit+'-2-0').setOrigin(.5,30/34),visible:false}))
+   this.workMarks=this.add.graphics().setDepth(920)
    this.outdoors=this.children.list.filter(child=>child!==this.hero)
    this.roomView=this.add.image(0,0,'farmhouse').setOrigin(0).setDepth(-90).setVisible(false)
    this.castleView=this.add.image(0,0,'castle-hall').setOrigin(0).setDepth(-90).setVisible(false)
+   this.companion=this.add.image(this.px-18,this.py,'__DEFAULT').setVisible(false).setOrigin(.5,.91)
+   this.sanctuary=this.add.image(640,505,'__DEFAULT').setVisible(false).setOrigin(.5,.91)
    this.cameras.main.setBounds(0,0,W,H).setRoundPixels(true)
    this.cameras.main.startFollow(this.hero,true,.12,.12)
    this.scale.on('resize',()=>this.zoom());this.zoom()
@@ -79,6 +95,12 @@ export function launch(parent:HTMLElement,hooks:GameHooks){
    this.input.on('pointerdown',(p:Phaser.Input.Pointer)=>{
     if(hooks.controls.paused||this.transitioning)return
     p.updateWorldPoint(this.cameras.main)
+    if(this.region){
+     if([trailGate,trailSite].some(point=>Math.hypot(point.x-p.worldX,point.y-p.worldY)<20&&this.near(point,26)))this.interact()
+     else this.destination={x:p.worldX,y:p.worldY}
+     return
+    }
+    if(Math.hypot(gate.x-p.worldX,gate.y-p.worldY)<17&&this.near(gate,24)){hooks.interact('World atlas');return}
     if(this.inHouse){const target=this.features().find(place=>Math.hypot(place.x-p.worldX,place.y-p.worldY)<16&&this.near(place,22));if(target)this.interact();else this.destination={x:p.worldX,y:p.worldY};return}
     if(Math.hypot(keep.x-p.worldX,keep.y+8-p.worldY)<22&&this.near({x:keep.x,y:keep.y+8},25)){this.travel('castle');return}
     if(Math.hypot(door.x-p.worldX,door.y-p.worldY)<18&&this.near(door,24)){this.travel('house');return}
@@ -87,31 +109,41 @@ export function launch(parent:HTMLElement,hooks:GameHooks){
     if(Math.hypot(p.worldX-lina.x,p.worldY-lina.y)<18&&this.near(lina,35)){this.interact();return}
     this.destination={x:p.worldX,y:p.worldY}
    })
+   const marker=this.texture('trail-marker',30,18)
+   box(marker.context,3,2,24,8,'#513d37');box(marker.context,4,3,22,5,'#bd9470');box(marker.context,14,9,3,7,'#7d583e');marker.refresh()
+   const signpost=this.add.image(gate.x+14,gate.y,'trail-marker').setOrigin(.5,1).setDepth(gate.y)
+   this.outdoors.push(signpost)
    this.repaint()
+   const initialRegion=regionById(hooks.start?.map)
+   if(initialRegion&&hooks.start)this.setLocation(initialRegion.id,outdoorsBlocked(hooks.start.x,hooks.start.y,initialRegion.id)?trailEntry:hooks.start)
    if(hooks.start?.map==='house')this.setLocation('house',roomBlocked(hooks.start.x,hooks.start.y)?inside:hooks.start)
    if(hooks.start?.map==='castle')this.setLocation('castle',castleBlocked(hooks.start.x,hooks.start.y)?castleEntry:hooks.start)
-   actions={use:()=>this.use(),interact:()=>this.interact(),position:()=>({x:this.px,y:this.py,map:this.zone()}),map:()=>this.inCastle?this.castlePng:this.inHouse?this.roomPng:this.mapPng,avatar:()=>({x:this.px,y:this.py,map:this.zone(),dir:this.dir,moving:this.moving,outfit:hooks.appearance()}),clearInput:()=>{keyboard?.reset();this.destination=undefined}}
+   actions={use:()=>this.use(),interact:()=>this.interact(),position:()=>({x:this.px,y:this.py,map:this.zone()}),map:()=>this.inCastle?this.castlePng:this.inHouse?this.roomPng:this.mapPng,avatar:()=>({x:this.px,y:this.py,map:this.zone(),dir:this.dir,moving:this.moving,outfit:hooks.appearance()}),clearInput:()=>{keyboard?.reset();this.destination=undefined},go:zone=>this.travel(zone)}
   }
-  zone():Avatar['map']{return this.inCastle?'castle':this.inHouse?'house':'village'}
+  zone():Avatar['map']{return this.region??(this.inCastle?'castle':this.inHouse?'house':'village')}
   features(){return this.inCastle?[...hallFixtures,{name:'Exit',...castleExit}]:roomPlaces}
   setLocation(zone:Avatar['map'],point:{x:number;y:number}){
-   const home=zone!=='village'
+   const previous=this.region
+   this.region=regionById(zone)?.id
+   if(previous!==this.region){for(const [key,chunk] of this.chunks){chunk.view.destroy();this.textures.remove(key)}this.chunks.clear();this.chunkCenter=''}
+   const home=zone==='house'||zone==='castle'
    this.inCastle=zone==='castle';this.inHouse=home;this.destination=undefined;this.pointed=-1;this.tile=-1
-   this.outdoors.forEach(child=>(child as Phaser.GameObjects.Image).setVisible(!home))
+   this.outdoors.forEach(child=>(child as Phaser.GameObjects.Image).setVisible(zone==='village'))
    this.roomView.setVisible(zone==='house');this.castleView.setVisible(zone==='castle')
    this.px=point.x;this.py=point.y;this.hero.setPosition(this.px,this.py)
    const camera=this.cameras.main
    if(home){camera.stopFollow().removeBounds().setBackgroundColor('#2d3834')}
-   else{camera.setBounds(0,0,W,H).setBackgroundColor('#65964a');camera.startFollow(this.hero,true,.12,.12)}
+   else{camera.setBounds(0,0,this.region?REGION_W:W,this.region?REGION_H:H).setBackgroundColor('#65964a');camera.startFollow(this.hero,true,.12,.12)}
    this.zoom()
    if(!home)camera.centerOn(this.px,this.py)
+   this.companion.setPosition(point.x-20,point.y);this.paintRegion()
   }
   travel(zone:Avatar['map']){
    if(this.transitioning)return
    const camera=this.cameras.main
    this.transitioning=true
    camera.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE,()=>{
-    this.setLocation(zone,zone==='castle'?castleEntry:zone==='house'?inside:this.inCastle?{x:keep.x,y:keep.y+10}:door);hooks.travel()
+    this.setLocation(zone,regionById(zone)?trailEntry:zone==='castle'?castleEntry:zone==='house'?inside:this.region?gate:this.inCastle?{x:keep.x,y:keep.y+10}:door);hooks.travel()
     camera.fadeIn(180,35,41,34)
     camera.once(Phaser.Cameras.Scene2D.Events.FADE_IN_COMPLETE,()=>{this.transitioning=false})
    })
@@ -131,19 +163,26 @@ export function launch(parent:HTMLElement,hooks:GameHooks){
    if(i>=0&&this.reachable(i))return i
    const current=this.index(this.px,this.py);return current>=0?current:-1
   }
-  use(){if(hooks.controls.paused||this.inHouse||this.transitioning)return;this.destination=undefined;hooks.apply(this.tile,hooks.controls.tool);if(this.tile>=0)this.effect=this.time.now+270;this.repaint()}
+  use(){if(hooks.controls.paused||this.inHouse||this.region||this.transitioning)return;this.destination=undefined;hooks.apply(this.tile,hooks.controls.tool);if(this.tile>=0)this.effect=this.time.now+270;this.repaint()}
   interact(){
    if(hooks.controls.paused||this.transitioning)return
    this.destination=undefined
+   if(this.region){
+    if(this.near(trailGate,25))hooks.interact('World atlas')
+    else if(this.near(trailSite,25))hooks.interact(this.region==='dragonreach'?'Dragon sanctuary':'Regional landmark')
+    return
+   }
    if(this.inHouse){
     const place=this.fixture()
     if(place?.name==='Exit')this.travel('village')
     else if(place){if(place.name==='Bed')this.restUntil=this.time.now+940;hooks.interact(place.name)}
     return
    }
+   if(this.near(gate,23)){hooks.interact('World atlas');return}
    if(this.near({x:keep.x,y:keep.y+8},24)){this.travel('castle');return}
    if(this.near(royalGarden,24)){hooks.interact('Royal garden');return}
    if(this.near(door,24)){this.travel('house');return}
+   if(this.near({x:203,y:293},25)){hooks.interact('Ironleaf Smithy');return}
    if(this.near(lina,35)||this.near(market,25))hooks.interact('shop')
    else if(this.villagers.some(v=>v.visible&&this.near(v.sprite,17))){
     const i=this.villagers.findIndex(v=>v.visible&&this.near(v.sprite,17));hooks.interact(villagers[i].name)
@@ -178,6 +217,49 @@ export function launch(parent:HTMLElement,hooks:GameHooks){
    })
    this.plots.refresh()
   }
+  paintRegion(){
+   if(!this.region)return
+   const x=Math.floor(this.px/CHUNK),y=Math.floor(this.py/CHUNK),camera=this.cameras.main
+   const rx=Math.ceil(this.scale.width/camera.zoom/CHUNK/2)+1,ry=Math.ceil(this.scale.height/camera.zoom/CHUNK/2)+1
+   const center=[x,y,rx,ry].join(',')
+   if(this.chunkCenter===center)return
+   this.chunkCenter=center
+   for(const [key,chunk] of this.chunks){
+    const [cx,cy]=key.split(':').slice(1).map(Number)
+    if(Math.abs(cx-x)>rx||Math.abs(cy-y)>ry){chunk.view.destroy();this.textures.remove(key);this.chunks.delete(key)}
+   }
+   for(let cy=Math.max(0,y-ry);cy<=Math.min(Math.ceil(REGION_H/CHUNK)-1,y+ry);cy++)
+    for(let cx=Math.max(0,x-rx);cx<=Math.min(Math.ceil(REGION_W/CHUNK)-1,x+rx);cx++){
+     const key=this.region+':'+cx+':'+cy
+     if(this.chunks.has(key))continue
+     const texture=this.texture(key,CHUNK,CHUNK)
+     paintChunk(texture.context,this.region,cx*CHUNK,cy*CHUNK);texture.refresh()
+     this.chunks.set(key,{view:this.add.image(cx*CHUNK,cy*CHUNK,key).setOrigin(0).setDepth(-101)})
+    }
+  }
+  dragonTexture(kind:number,stage:number,frame:number){
+   const key=['drake',kind,stage,frame].join('-')
+   if(!this.textures.exists(key)){const art=this.texture(key,48,44);paintDragon(art.context,22,39,frame,stage,kind);art.refresh()}
+   return key
+  }
+  updateDragons(time:number,dt:number){
+   const dragon=hooks.dragon(),visible=!!dragon&&!this.inHouse&&!hooks.ambient
+   if(visible&&!this.companion.visible)this.companion.setPosition(this.px-23,this.py+10)
+   this.companion.setVisible(visible)
+   if(visible&&dragon){
+    const x=this.px+(this.dir===1?23:-23),y=this.py+10
+    const t=1-Math.exp(-dt/210)
+    this.companion.setPosition(this.companion.x+(x-this.companion.x)*t,this.companion.y+(y-this.companion.y)*t)
+    this.companion.setDepth(this.companion.y).setScale(.85+dragonStage(dragon.bond)*.18).setTexture(this.dragonTexture(dragon.kind,dragonStage(dragon.bond),Math.floor(time/(this.moving?145:530))%2))
+   }
+   const flying=this.region==='dragonreach'||!!hooks.ambient
+   this.sanctuary.setVisible(flying)
+   if(flying){
+    const base=hooks.ambient?{x:385,y:278}:{x:641,y:485}
+    this.sanctuary.setPosition(base.x+Math.sin(time/1450)*54,base.y+Math.cos(time/1100)*12).setDepth(850)
+     .setTexture(this.dragonTexture(4,2,Math.floor(time/135)%2))
+   }
+  }
   paintRoyalGarden(){
    const count=hooks.villageGarden()
    if(this.gardenCount===count)return
@@ -202,15 +284,20 @@ export function launch(parent:HTMLElement,hooks:GameHooks){
     if(!view){
      const sprite=this.add.image(p.x,p.y,'movement-atlas').setOrigin(.5,30/34)
      const label=this.add.text(p.x,p.y-30,p.name,{fontFamily:'monospace',fontSize:'8px',backgroundColor:'#323736',color:'#ffe5ab',padding:{x:2,y:1}}).setOrigin(.5,1).setDepth(1000)
-     view={sprite,label};this.avatars.set(session,view)
+     const dragon=this.add.image(p.x-19,p.y,'__DEFAULT').setOrigin(.5,.91).setVisible(false)
+     view={sprite,label,dragon};this.avatars.set(session,view)
     }
-    const {sprite,label}=view
+    const {sprite,label,dragon}=view
     sprite.setPosition(sprite.x+(p.x-sprite.x)*t,sprite.y+(p.y-sprite.y)*t).setDepth(p.y)
     sprite.setFrame([p.outfit,p.dir,p.moving?Math.floor(time/92)%4:0].join('-'))
     label.setPosition(sprite.x,sprite.y-26).setText(p.name)
+    dragon.setVisible(!!p.dragon)
+    if(p.dragon)dragon.setPosition(sprite.x-21,sprite.y+8).setDepth(sprite.y+7)
+     .setTexture(this.dragonTexture(p.dragon.kind,p.dragon.stage,Math.floor(time/165)%2)).setScale(.85+p.dragon.stage*.18)
    }
-   for(const [key,view] of this.avatars)if(!targets.has(key)){view.sprite.destroy();view.label.destroy();this.avatars.delete(key)}
+   for(const [key,view] of this.avatars)if(!targets.has(key)){view.sprite.destroy();view.label.destroy();view.dragon.destroy();this.avatars.delete(key)}
    const minute=(hooks.now()/800)%1440
+   this.workMarks.clear()
    this.villagers.forEach(({sprite,route},i)=>{
     const state=zone==='village'?routine(minute,i*17,route):null
     this.villagers[i].visible=!!state;sprite.setVisible(!!state)
@@ -218,14 +305,36 @@ export function launch(parent:HTMLElement,hooks:GameHooks){
      sprite.setPosition(state.x,state.y).setDepth(state.y)
      const frame=state.walking?Math.floor(time/102)%4:Math.floor(time/440)%4===1?1:0
      sprite.setFrame([villagers[i].outfit,state.dir,frame].join('-'))
+     if(state.phase==='work')this.drawWork(villagers[i].job,state.x,state.y,time+i*119)
     }
    })
+  }
+  drawWork(job:string,x:number,y:number,t:number){
+   const g=this.workMarks,k=Math.floor(t/360)%4
+   const block=(a:number,b:number,w:number,h:number,col:number)=>g.fillStyle(col).fillRect(Math.round(x+a),Math.round(y+b),w,h)
+   if(job==='Farmer'){
+    block(7,-1,12,4,0x855c46);block(12,-4,2,4,0x67a453)
+    if(k===0){block(12,-4,5,2,0xd9a658);block(8,-10,1,9,0xcd995f)}
+    if(k===1||k===2){block(7,-11,5,4,0x508aa2);block(13,-7,1,2,0x9dd2d4);block(15,-4,1,2,0x8cc1cf)}
+    if(k===3)block(11,-9,4,3,0xe9a966)
+   }else if(job==='Builder'||job==='Blacksmith'){
+    block(8,-3,11,5,job==='Builder'?0xa78366:0x56636b);block(10,-5,7,2,0xc3ae8e)
+    block(7,-13+k*2,2,7,0x99684a);block(6,-15+k*2,5,2,0xcac4aa)
+    if(k===3){block(14,-8,2,2,0xf5d17e);block(17,-6,2,1,0xce9361)}
+   }else if(job==='Fisherman'){
+    block(7,-12,9,1,0xad8555);block(15,-11,1,9,0xe4d4a6);block(15,-2+k%2,3,2,0xb4675b)
+   }else if(job==='Merchant'||job==='Baker'){
+    block(7,-3,13,4,0xaa7452)
+    for(let n=0;n<3;n++)block(8+n*4,-5-(k===n?2:0),3,3,job==='Baker'?0xf5d297:0xdb8676)
+   }else if(job==='Dragon keeper'){
+    block(7,-3,8,3,0x79a884);block(11,-5-k%2,3,3,0xd1c388);block(14,-6,2,1,0xa6bf88)
+   }else{block(7,-10,4,7,0xb69469);block(8,-9,2,1,0xe8d1a4)}
   }
   update(time:number,dt:number){
    if(!this.hero)return
    const ctrl=hooks.controls
    let dx=0,dy=0
-   if(hooks.ambient){this.cameras.main.setFollowOffset(Math.sin(time/5900)*15,48+Math.sin(time/7800)*11)}
+   if(hooks.ambient){this.cameras.main.setFollowOffset(103+Math.sin(time/5900)*15,48+Math.sin(time/7800)*11)}
    if(!ctrl.paused&&!editable(document.activeElement)&&!this.transitioning&&time>=this.restUntil){
     const direction=keyboard?.vector()
     dx=(direction?.x??0)+ctrl.x
@@ -235,7 +344,7 @@ export function launch(parent:HTMLElement,hooks:GameHooks){
    }
    const length=Math.hypot(dx,dy),pace=Math.min(dt,33)*.096
    this.moving=false
-   const blocks=this.inCastle?castleBlocked:this.inHouse?roomBlocked:blocked
+   const blocks=this.region?(x:number,y:number)=>outdoorsBlocked(x,y,this.region):this.inCastle?castleBlocked:this.inHouse?roomBlocked:blocked
    if(length>.12){
     this.dir=Math.abs(dx)>Math.abs(dy)?(dx<0?1:3):(dy<0?0:2)
     const x=this.px+dx/length*pace,y=this.py+dy/length*pace
@@ -243,14 +352,14 @@ export function launch(parent:HTMLElement,hooks:GameHooks){
     if(!blocks(this.px,y)){this.moving=this.moving||y!==this.py;this.py=y}
     if(this.moving){this.walk+=dt;hooks.moved()}else this.destination=undefined
    }
-   this.tile=this.inHouse?-1:this.target()
+   this.tile=this.inHouse||this.region?-1:this.target()
    this.hero.setPosition(this.px,this.py).setDepth(this.py)
    const step=this.moving?[0,1,0,-1][Math.floor(this.walk/92)%4]:0
    const resting=time<this.restUntil
-   const frame=[this.dir,step,time<this.effect,hooks.appearance(),resting].join(',')
-   if(frame!==this.lastFrame){const c=this.playerTexture.context;c.clearRect(0,0,32,34);farmer(c,16,30,this.dir,step,false,Number(time<this.effect),hooks.appearance());if(resting){box(c,22,3,6,1,'#fff0b8');box(c,24,4,3,1,'#fff0b8');box(c,23,5,2,1,'#fff0b8');box(c,22,6,6,1,'#fff0b8')}this.playerTexture.refresh();this.lastFrame=frame}
+   const frame=[this.dir,step,time<this.effect,hooks.appearance(),resting,hooks.blade()].join(',')
+   if(frame!==this.lastFrame){const c=this.playerTexture.context;c.clearRect(0,0,32,34);farmer(c,16,30,this.dir,step,false,Number(time<this.effect),hooks.appearance());const blade=blades[hooks.blade()-1];if(blade){for(let n=0;n<8;n++)box(c,22+n,23-n,2,2,blade.color);box(c,22,22,4,1,'#b68253')}if(resting){box(c,22,3,6,1,'#fff0b8');box(c,24,4,3,1,'#fff0b8');box(c,23,5,2,1,'#fff0b8');box(c,22,6,6,1,'#fff0b8')}this.playerTexture.refresh();this.lastFrame=frame}
    const second=Math.floor(time/270)
-   if(!this.inHouse&&second!==this.clock){
+   if(!this.inHouse&&!this.region&&second!==this.clock){
     this.clock=second;this.repaint();this.effects.clear()
     for(let i=0;i<54;i++){
      const y=(i*37+time*.016)%H;if(bridges.some(b=>Math.abs(b-y)<17))continue
@@ -260,18 +369,16 @@ export function launch(parent:HTMLElement,hooks:GameHooks){
    }
    this.paintRoyalGarden()
    this.updateNeighbors(time,dt)
+   this.paintRegion();this.updateDragons(time,dt)
    this.marker.clear()
    if(this.tile>=0){
     const {x,y}=this.center(this.tile);this.marker.lineStyle(1,0xffedb0,.92).strokeRect(x-7,y-7,14,14)
    }
    const fixture=this.inHouse?this.fixture():null
-   const hint=this.inHouse?(fixture?'E  '+(fixture.name==='Exit'?'Go outside':fixture.name):''):this.near({x:keep.x,y:keep.y+8},24)?'E  Enter Tala Keep':this.near(royalGarden,24)?'E  Royal garden':this.near(door,24)?'E  Enter farmhouse':(this.near(lina,35)||this.near(market,25))?'E  Talk to Lina':this.near(sign,23)?'E  Read the river sign':this.tile>=0?'Space  Use tool on plot':''
+   const hint=this.region?(this.near(trailGate,25)?'E  Travel stone':this.near(trailSite,25)?'E  '+regionById(this.region)?.feature:''):this.inHouse?(fixture?'E  '+(fixture.name==='Exit'?'Go outside':fixture.name):''):this.near(gate,23)?'E  Open world atlas':this.near({x:keep.x,y:keep.y+8},24)?'E  Enter Tala Keep':this.near(royalGarden,24)?'E  Royal garden':this.near({x:203,y:293},25)?'E  Ironleaf Smithy':this.near(door,24)?'E  Enter farmhouse':(this.near(lina,35)||this.near(market,25))?'E  Talk to Lina':this.near(sign,23)?'E  Read the river sign':this.tile>=0?'Space  Use tool on plot':''
    if(hint!==this.lastPrompt){hooks.context(hint);this.lastPrompt=hint}
   }
  }
  const game=new Phaser.Game({type:Phaser.AUTO,parent,pixelArt:true,antialias:false,backgroundColor:'#65964a',scale:{mode:Phaser.Scale.RESIZE,width:parent.clientWidth,height:parent.clientHeight},scene:Village,input:{keyboard:false},banner:false,audio:{noAudio:true}})
  return {destroy:()=>{keyboard?.destroy();game.destroy(true)},actions:()=>actions}
 }
-
-
-

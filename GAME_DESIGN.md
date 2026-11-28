@@ -21,3 +21,7 @@ Gameplay and text entry are separate input states. When any form or text editor 
 Players retain a single active kingdom membership. Rooms hold eight members, including offline members. The owner shares a random invitation code privately. Membership changes rotate the departed realm's topic so active members switch away from the old channel. Movement payloads are ephemeral client visuals. The public directory counts distinct authenticated users with an active heartbeat lease. The royal garden persists one contribution per kingdom member and stops after eight flowers. Its state is stored in Postgres.
 
 Tala Keep sits west of the farm. Its throne hall, library, gallery and council table share one walkable interior. The market sits along the settlement's east road. Mara, Ivo, Amihan and Sela walk from home to work and back according to a common game clock. They are scheduled NPCs and never count toward online presence.
+
+## V6 journey loop
+
+The southern trail marker connects Bloomhaven to seven regions. Every region uses a themed landmark and timed ration gathering. Dragon's Reach opens the egg quest. A rations-and-friendship loop changes companion sprites and feeds the eight-stage smithy ladder. Personal journeys are additive to the existing player save.

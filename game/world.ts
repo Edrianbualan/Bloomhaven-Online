@@ -1,4 +1,4 @@
-import {castleExterior,keep,market,marketStall,royalGarden} from './medieval'
+import {keep,market,marketStall,royalGarden} from './medieval'
 export const W=896,H=640,T=16
 export const garden={x:352,y:336,w:8,h:6}
 export const spawn={x:421,y:444}
@@ -52,7 +52,7 @@ for(let i=0;i<1150 && trees.length<225;i++){
  const x=10+Math.floor(rand()*(W-20)),y=16+Math.floor(rand()*(H-30))
  if(pathAt(x,y)||pathAt(x,y-11)||water(x-13,y)||water(x+13,y)||Math.abs(x-shore(y))<10)continue
  if(x>328&&x<500&&y>301&&y<459)continue
- if(Math.abs(x-keep.x)<61&&y>keep.y-94&&y<keep.y+20)continue
+ if(Math.abs(x-keep.x)<83&&y>keep.y-123&&y<keep.y+20)continue
  if(Math.hypot(x-royalGarden.x,y-royalGarden.y)<36||Math.abs(x-market.x)<29&&Math.abs(y-market.y)<25)continue
  if(Math.hypot(x-lina.x,y-lina.y)<30||Math.hypot(x-sign.x,y-sign.y)<23)continue
  if(buildings.some(b=>Math.abs(b.x-x)<b.w/2+16&&y>b.y-b.h-4&&y<b.y+17))continue
@@ -64,7 +64,7 @@ const props=[{x:508,y:318,type:0},{x:323,y:311,type:0},{x:723,y:303,type:0},{x:5
 export function blocked(x:number,y:number){
  if(x<7||x>W-7||y<8||y>H-6)return true
  if(water(x,y)&&!onBridge(y))return true
- if(Math.abs(x-keep.x)<54&&y>keep.y-43&&y<keep.y+3)return true
+ if(Math.abs(x-keep.x)<76&&y>keep.y-55&&y<keep.y+3)return true
  if(Math.abs(x-market.x)<22&&y>market.y-9&&y<market.y+2)return true
  if(buildings.some(b=>Math.abs(x-b.x)<b.w/2-6&&y>b.y-b.h*.47&&y<b.y+2))return true
  if(trees.some(t=>Math.abs(t.x-x)<6&&Math.abs(t.y-y+2)<6))return true
@@ -225,7 +225,7 @@ function prop(c:CanvasRenderingContext2D,p:typeof props[number]){
  }
 }
 export function scenery(){
- const items=[{x:keep.x,y:keep.y,draw:castleExterior},{x:market.x,y:market.y,draw:marketStall},...trees.map(t=>({x:t.x,y:t.y,draw:(c:CanvasRenderingContext2D)=>tree(c,t)})),
+ const items=[{x:market.x,y:market.y,draw:marketStall},...trees.map(t=>({x:t.x,y:t.y,draw:(c:CanvasRenderingContext2D)=>tree(c,t)})),
  ...buildings.map(b=>({x:b.x,y:b.y,draw:(c:CanvasRenderingContext2D)=>house(c,b)})),
  ...props.map(p=>({x:p.x,y:p.y,draw:(c:CanvasRenderingContext2D)=>prop(c,p)}))]
  return items.sort((a,b)=>a.y-b.y)
