@@ -248,3 +248,16 @@ export function farmer(c:CanvasRenderingContext2D,x:number,y:number,dir:number,s
  if(action){box(c,x+8,a-11,2,6,'#9a6845');box(c,x+7,a-12,6,2,'#d0e0d1')}
 }
 
+
+export function cottageFinish(c:CanvasRenderingContext2D,tier:number){
+ const [x,y]=[399,242],tone=['#a15f5b','#68798b','#70547c','#394d68'][tier-2]
+ if(!tone)return
+ for(const offset of [-1,1]){
+  const a=x+offset*(46+tier*2)-6
+  box(c,a,y-55-tier*3,14,54+tier*3,'#4e4344')
+  for(let k=0;k<10;k++){box(c,a+1+(k%2),y-k*5-6,12-(k%2),4,tone);box(c,a+1,y-k*5-6,9,1,'#bab093')}
+  box(c,a-2,y-58-tier*3,18,6,tone);box(c,a+2,y-35,9,17,'#e2ae67');box(c,a+4,y-32,4,5,'#77828b')
+  if(tier>=4){for(let k=0;k<3;k++)box(c,a-1+k*6,y-62-tier*3,4,6,tone)}
+ }
+ if(tier>=3){box(c,x-14,y-37,28,2,'#aa916d');box(c,x-14,y-36,4,19,tone);box(c,x+10,y-36,4,19,tone)}
+}

@@ -6,15 +6,19 @@ import {H,W,spawn} from '../game/world'
 import {profession,type Cloud,type Profession,type ProfessionProgress} from '../game/cloud'
 import {professionLevel,professions} from '../game/professions'
 import {home,homeAction,recipes} from '../game/home'
-import {room} from '../game/house'
+import {furnitureCatalog,room} from '../game/house'
 import {Backpack} from './backpack'
 import {ignoreGameplayKey} from '../game/input'
+import {SocialPanel} from './social-panel'
+import {social,type SocialArgs,type SocialOp,type SocialView} from '../game/social'
+import {development as developmentApi,moderation as moderationApi,type Development,type ModerationOp,type ModerationView} from '../game/development'
+import {buyBakedGood,type BakedGood} from '../game/bakery'
 import {KingdomPanel} from './kingdom-panel'
 import {connectKingdom,kingdom,type Action,type KingdomArgs,type KingdomDirectory,type LinkStatus,type Peer} from '../game/kingdom'
 import {castleRoom,hallFixtures,keep} from '../game/medieval'
 import {gameMinute,villagers} from '../game/villagers'
 import {gate,regionById,regions,trailEntry,trailGate,type RegionId} from '../game/regions'
-import {blades,dragonStage,journey,newJourney,species,type Journey,type JourneyOp,type JourneyArgs} from '../game/journey'
+import {blades,dragonFlightAllowed,dragonStage,houseLevels,journey,newJourney,species,type Journey,type JourneyOp,type JourneyArgs} from '../game/journey'
 const key='bloomhaven-mal-1'
 const names=['Hoe','Seeds','Water','Harvest']
 const goals=['Find your feet','Prepare a rough plot','Plant your first seed','Water a seedling','Pick a ripe crop','Buy seeds from Lina','Sell a crop to Lina']
@@ -53,6 +57,12 @@ export default function Play({cloud,backdrop=false,returnToWelcome,logout,sugges
  const travelState=useRef<Journey>(newJourney()),travelBusy=useRef(false),gatheredAt=useRef(0)
  const [expedition,setExpedition]=useState(travelState.current),[journeyBusy,setJourneyBusy]=useState(false),[journeyError,setJourneyError]=useState('')
  const [atlasZoom,setAtlasZoom]=useState(1)
+ const [socialView,setSocialView]=useState<SocialView|null>(null),[socialBusy,setSocialBusy]=useState(false),[socialNotice,setSocialNotice]=useState('')
+ const [developmentState,setDevelopmentState]=useState<Development|null>(null),[developmentBusy,setDevelopmentBusy]=useState(false)
+ const [bakeryBusy,setBakeryBusy]=useState(false)
+ const developmentLevel=useRef(0)
+ const [moderationView,setModerationView]=useState<ModerationView|null>(null),[moderationBusy,setModerationBusy]=useState(false),[moderationError,setModerationError]=useState('')
+ const socialPending=useRef(false),socialRequest=useRef(0),hiddenPeers=useRef(new Set<string>())
  const [sync,setSync]=useState('Progress saved')
  const [canImport,setCanImport]=useState(false)
  const [accountBusy,setAccountBusy]=useState(false)
@@ -95,9 +105,54 @@ export default function Play({cloud,backdrop=false,returnToWelcome,logout,sugges
    return false
   }
  }
+ async function syncSocial(operation:SocialOp='list',args:SocialArgs={}){
+  if(!cloud||socialPending.current)return
+  const request=++socialRequest.current
+  if(operation!=='list')socialPending.current=true
+  if(operation!=='list'){setSocialBusy(true);setSocialNotice('')}
+  try{
+   const view=await social(operation,args)
+   if(!started.current||request!==socialRequest.current)return
+   hiddenPeers.current=new Set(view.hidden)
+   setSocialView(view)
+   if(operation==='report')setSocialNotice('Report saved.')
+   if(operation==='greet')setSocialNotice('Greeting sent.')
+  }catch(e){if(operation!=='list')setSocialNotice(e instanceof Error?e.message:'Interaction failed.')}
+  finally{if(operation!=='list'){socialPending.current=false;if(started.current)setSocialBusy(false)}}
+ }
+ async function syncDevelopment(operation:'read'|'build'='read'){
+  if(!cloud){developmentLevel.current=0;setDevelopmentState(null);return}
+  setDevelopmentBusy(true)
+  try{const data=await developmentApi(operation);developmentLevel.current=data.level;setDevelopmentState(data);if(operation==='build'){announce(data.message);network.current?.announceGarden();await remote('load');void refreshProfession()}}
+  catch(e){setKingdomError(e instanceof Error?e.message:'Community plans could not load.')}
+  finally{setDevelopmentBusy(false)}
+ }
+ async function syncModeration(operation:ModerationOp='list',args:{id?:number;status?:string;note?:string}={}){
+  setModerationBusy(true);setModerationError('')
+  try{setModerationView(await moderationApi(operation,args))}
+  catch(e){setModerationError(e instanceof Error?e.message:'Moderator request failed.')}
+  finally{setModerationBusy(false)}
+ }
+ async function bakeryOrder(item:BakedGood){
+  if(bakeryBusy)return
+  setBakeryBusy(true)
+  try{
+   if(cloud){const result=await buyBakedGood(item);Object.assign(farm.current,result.farm);timeBase.current=result.serverTime-performance.now();setSnapshot({...farm.current});setSync('Progress saved');if(result.message)announce(result.message)}
+   else{const cost=item==='seed-roll'?12:20,restore=item==='seed-roll'?15:30
+    if(farm.current.coins<cost)throw new Error('You need more coins.')
+    if(home(farm.current).energy>=100)throw new Error('Your energy is already full.')
+    farm.current.coins-=cost;home(farm.current).energy=Math.min(100,home(farm.current).energy+restore);save();announce((item==='seed-roll'?'Seeded oat roll':'Honey moon loaf')+' restored up to '+restore+' energy.')}
+  }catch(e){announce(e instanceof Error?e.message:'The bakery could not complete that order.')}
+  finally{setBakeryBusy(false)}
+ }
  function publishJourney(state:Journey){
   travelState.current=state;setExpedition(state)
   if(!cloud)try{localStorage.setItem(key+'-v6-journey',JSON.stringify(state))}catch{}
+ }
+ function awardLocal(role:Profession,amount:number){
+  if(!specialty||specialty.chosen!==role)return
+  const updated={...specialty,xp:{...specialty.xp,[role]:(specialty.xp[role]??0)+amount}}
+  setSpecialty(updated);try{localStorage.setItem(key+'-profession',JSON.stringify(updated))}catch{}
  }
  async function trail(operation:JourneyOp,args:JourneyArgs={}){
   if(travelBusy.current)return
@@ -107,13 +162,24 @@ export default function Play({cloud,backdrop=false,returnToWelcome,logout,sugges
     const state=await journey(operation,args)
     if(!state)throw new Error('The journey service returned no progress.')
     publishJourney(state)
+    if(cloud)void refreshProfession()
     if(state.message)announce(state.message)
-    if(operation==='upgrade')await remote('load')
+    if(['upgrade','house','fish','adventure'].includes(operation))await remote('load')
    }else{
     const previous=travelState.current
     const next:Journey={...previous,visited:[...previous.visited],finds:[...previous.finds],dragon:previous.dragon?{...previous.dragon}:null}
     const region=regionById(args.region)?.id
     switch(operation){
+     case 'flight':
+      if(!dragonFlightAllowed(next,game.current?.actions()?.position(),String(args.region)))throw new Error('An adult dragon can fly outdoors to previously visited regions.')
+      next.checkpoint=region?{...trailEntry,map:region}:null
+      announce('Your dragon carried you to the trailhead.');break
+     case 'scout':{
+      if((next.dragon?.bond??0)<4||!regionById(game.current?.actions()?.position().map))throw new Error('Trail Sense requires 4 friendship and an outdoor region.')
+      const timestamp=Date.now()
+      if(timestamp-(next.scoutedAt??0)<45000||next.supplies>=24)throw new Error('Trail Sense is recovering or your ration pouch is full.')
+      next.scoutedAt=timestamp;next.supplies++;announce('Your dragon found a ration.');break
+     }
      case 'travel':
       if(region&&!next.visited.includes(region))next.visited.push(region)
       next.checkpoint=region?{...trailEntry,map:region}:null;break
@@ -123,26 +189,56 @@ export default function Play({cloud,backdrop=false,returnToWelcome,logout,sugges
       if(Date.now()-gatheredAt.current<10000)throw new Error('More supplies will appear shortly.')
       gatheredAt.current=Date.now()
       if(!next.finds.includes(region))next.finds.push(region)
-      next.supplies=Math.min(24,next.supplies+1);announce('Discovery recorded. One ration gathered.');break
+      next.supplies=Math.min(24,next.supplies+1);awardLocal('Explorer',5);announce('Discovery recorded. One ration gathered.');break
      case 'hatch':{
       const kind=Number(args.kind),name=String(args.name??'').trim()
       if(next.dragon||!next.finds.includes('dragonreach')||!Number.isInteger(kind)||kind<0||kind>6||name.length<2||name.length>24)throw new Error('Choose a valid species and a name of 2–24 characters.')
-      next.dragon={kind,name,bond:0};announce(name+' hatched!');break
+      next.dragon={kind,name,bond:0};awardLocal('Dragon Keeper',10);announce(name+' hatched!');break
+     }
+     case 'house':{
+      const level=next.houseLevel??1,cost=level*125
+      if(game.current?.actions()?.position().map!=='house')throw new Error('Go inside your cottage to use the house plans.')
+      if(level>=5||farm.current.coins<cost)throw new Error('You need more coins for the next house plan.')
+      farm.current.coins-=cost;next.houseLevel=level+1;save();announce('Your house has been upgraded.');break
+     }
+     case 'furnish':{
+      if(game.current?.actions()?.position().map!=='house')throw new Error('Choose furnishings inside your cottage.')
+      const item=String(args.item??''),furniture=furnitureCatalog.find(entry=>entry.id===item)
+      if(!furniture||furniture.unlock>(next.houseLevel??1))throw new Error('Upgrade your cottage to unlock that furnishing.')
+      const items=new Set(next.furniture??[]);if(items.has(item))items.delete(item);else items.add(item)
+      next.furniture=[...items];announce(items.has(item)?'Furnishing placed.':'Furnishing stored.');break
      }
      case 'upgrade':{
       const tier=next.tier??0,cost=30+tier*25
       if(tier>=8||farm.current.coins<cost||next.supplies<tier)throw new Error('You need more coins or trail rations.')
       farm.current.coins-=cost;next.supplies-=tier;next.tier=tier+1;save()
-      announce('The blacksmith equipped your new blade.');break
+      awardLocal('Blacksmith',12);announce('The blacksmith equipped your new blade.');break
      }
      case 'feed':
       if(!next.dragon||!next.supplies||next.dragon.bond>=12)throw new Error('A hungry dragon and a ration are required.')
-      next.supplies--;next.dragon.bond++;announce('Friendship increased.');break
+      next.supplies--;next.dragon.bond++;awardLocal('Dragon Keeper',4);announce('Friendship increased.');break
+     case 'mine':case 'chop':case 'fish':case 'cast':case 'adventure':case 'sanctuary':{
+      const point=game.current?.actions()?.position(),regionHere=regionById(point?.map)
+      if(!regionHere||!next.visited.includes(regionHere.id))throw new Error('Reach a discovered regional site first.')
+      const nearSite=operation==='fish'?regionHere.id==='coral'&&Math.hypot((point?.x??0)-trailEntry.x,(point?.y??0)-trailEntry.y)<55:Math.hypot((point?.x??0)-trailGate.x,(point?.y??0)-trailGate.y)>45&&Math.hypot((point?.x??0)-640,(point?.y??0)-540)<60
+      if(!nearSite)throw new Error(operation==='fish'?'Cast from the Coral Islands fishing pier.':'Approach the regional landmark first.')
+      const cooldowns=next.cooldowns??{},at=Date.now();if(at-(cooldowns[operation]??0)<12000)throw new Error('That skill is recovering.')
+      next.cooldowns={...cooldowns,[operation]:at}
+      const chosen=specialty?.chosen
+      const earn=(role:Profession,amount:number)=>{if(chosen===role)next.roleXP={...next.roleXP,[role]:(next.roleXP?.[role]??0)+amount}}
+      if(operation==='mine'){if((next.ore??0)>=99)throw new Error('Your ore pouch is full.');next.ore=(next.ore??0)+1;earn('Miner',8);awardLocal('Miner',8);announce('You mined a regional ore.')}
+      if(operation==='chop'){if((next.lumber??0)>=99)throw new Error('Your lumber stack is full.');next.lumber=(next.lumber??0)+1;earn('Lumberjack',8);awardLocal('Lumberjack',8);announce('You gathered sturdy lumber.')}
+      if(operation==='fish'){if((next.fish??0)>=99)throw new Error('Your fish basket is full.');next.fish=(next.fish??0)+1;farm.current.coins+=8;save();earn('Fisherman',8);awardLocal('Fisherman',8);announce('A river fish joins your basket. +8 coins.')}
+      if(operation==='cast'){if(!next.supplies)throw new Error('Bring a ration to focus your spell.');if((next.magic??0)>=99)throw new Error('Your arcane pouch is full.');next.supplies--;next.magic=(next.magic??0)+1;earn('Mage',8);awardLocal('Mage',8);announce('A quiet spell revealed an arcane mote.')}
+      if(operation==='adventure'){if(!next.supplies)throw new Error('Bring a ration before setting out.');next.supplies--;next.adventures=(next.adventures??0)+1;farm.current.coins+=15;save();earn('Knight',12);awardLocal('Knight',12);announce('The trail is safe again. You found 15 coins.')}
+      if(operation==='sanctuary'){if(!next.dragon||next.supplies<2)throw new Error('Bring your dragon and two rations to the sanctuary.');if(next.dragon.bond>=12)throw new Error('Your dragon is already fully bonded.');next.supplies-=2;next.dragon.bond++;next.roleXP={...next.roleXP,'Dragon Keeper':(next.roleXP?.['Dragon Keeper']??0)+(chosen==='Dragon Keeper'?8:0)};awardLocal('Dragon Keeper',8);announce('Your dragon rested at the sanctuary.')}
+      break
+     }
     }
     publishJourney(next)
    }
-   if(operation==='travel'||operation==='return'){
-    menu('');const region=regionById(args.region);game.current?.actions()?.go(region?.id??'village')
+   if(operation==='travel'||operation==='return'||operation==='flight'){
+    menu('');const region=regionById(args.region);game.current?.actions()?.go(region?.id??'village',operation==='flight')
    }
   }catch(e){setJourneyError(e instanceof Error?e.message:'Journey could not be saved.')}
   finally{travelBusy.current=false;setJourneyBusy(false)}
@@ -221,6 +317,8 @@ export default function Play({cloud,backdrop=false,returnToWelcome,logout,sugges
   liveRoom.current=data.active?.id??null
   sharedGarden.current=data.active?.garden??0
   setDirectory(data)
+  if(data.active)void syncDevelopment('read')
+  else{developmentLevel.current=0;setDevelopmentState(null)}
  }
  async function roomAction(action:Action,args:KingdomArgs={}){
   if(kingdomPending.current)return
@@ -236,8 +334,9 @@ export default function Play({cloud,backdrop=false,returnToWelcome,logout,sugges
  function menu(name:string){
   if(name==='Bed'){houseAction('rest');return}
   if(name==='Cupboard')name='Kitchen'
-  if(['World atlas','Dragon companion','Dragon sanctuary','Regional landmark'].includes(name)){setJourneyError('');if(name==='Dragon sanctuary'||name==='Regional landmark')void savePosition()}
+  if(['World atlas','Dragon companion','Dragon sanctuary','Regional landmark','Coral fishing pier'].includes(name)){setJourneyError('');if(name==='Dragon sanctuary'||name==='Regional landmark'||name==='Coral fishing pier')void savePosition()}
   if(name==='Professions')void refreshProfession()
+  if(name==='Kingdom safety'){setSocialNotice('');void syncSocial()}
   if(name==='Kingdoms')void roomAction('list')
   if(name==='Map'){setTownMap(game.current?.actions()?.map()||'');setPosition(game.current?.actions()?.position()||spawn)}
   game.current?.actions()?.clearInput()
@@ -253,6 +352,9 @@ export default function Play({cloud,backdrop=false,returnToWelcome,logout,sugges
    if(data&&cloud&&cloud.initial.revision===0)setCanImport(true)
    if(data&&!cloud&&!backdrop){const stored=JSON.parse(data);if(stored?.plots?.length===48&&stored?.seeds?.length===8&&stored?.produce?.length===8&&stored?.actions?.length===7){Object.assign(farm.current,stored);walked.current=stored.steps>0;setSnapshot({...farm.current})}}
    if(!cloud&&!backdrop){
+    const role=JSON.parse(localStorage.getItem(key+'-profession')||'null')
+    if(role&&typeof role.chosen==='string'&&role.xp)setSpecialty(role)
+    else setSpecialty({chosen:'Farmer',xp:Object.fromEntries(Object.keys(professions).map(name=>[name,0])) as Record<Profession,number>})
     const point=JSON.parse(localStorage.getItem(key+'-checkpoint')||'null')
     if(point&&Number.isFinite(point.x)&&Number.isFinite(point.y))guestPosition=point
     const past=JSON.parse(localStorage.getItem(key+'-v6-journey')||'null')
@@ -267,8 +369,8 @@ export default function Play({cloud,backdrop=false,returnToWelcome,logout,sugges
    if(progress)publishJourney(progress)
    if(disposed||!host.current)return
    game.current=launch(host.current,{
-    farm:farm.current,controls:controls.current,now,appearance:()=>outfit.current,dragon:()=>travelState.current.dragon,blade:()=>travelState.current.tier??0,peers:()=>peers.current,villageGarden:()=>sharedGarden.current,start:progress?.checkpoint??cloud?.initial.position??guestPosition,ambient:backdrop,travel:()=>{const point=game.current?.actions()?.position();void savePosition().then(()=>{if(point?.map==='castle'&&cloud)void refreshProfession('keep')});chime(420);if(point)setPosition(point)},
-    apply:(i,t)=>{if(cloud){if(i<0){announce('Use tools inside the garden.');return}void remote('work',{tile:i,tool:t,seed:chosen.current}).then(ok=>{if(ok)chime(430)});return}const result=work(farm.current,i,t,chosen.current,Date.now());save();announce(result);chime(result.endsWith('!')?730:430)},
+    farm:farm.current,controls:controls.current,now,appearance:()=>outfit.current,dragon:()=>travelState.current.dragon,blade:()=>travelState.current.tier??0,houseLevel:()=>travelState.current.houseLevel??1,houseFurniture:()=>travelState.current.furniture??[],peers:()=>peers.current,hidden:(player)=>hiddenPeers.current.has(player),villageGarden:()=>sharedGarden.current,villageDevelopment:()=>developmentLevel.current,start:progress?.checkpoint??cloud?.initial.position??guestPosition,ambient:backdrop,travel:()=>{const point=game.current?.actions()?.position();void savePosition().then(()=>{if(point?.map==='castle'&&cloud)void refreshProfession('keep')});chime(420);if(point)setPosition(point)},
+    apply:(i,t)=>{if(cloud){if(i<0){announce('Use tools inside the garden.');return}void remote('work',{tile:i,tool:t,seed:chosen.current}).then(ok=>{if(ok)chime(430)});return}const actions=[...farm.current.actions],result=work(farm.current,i,t,chosen.current,Date.now());if(farm.current.actions.some((count,index)=>count>actions[index]))awardLocal('Farmer',5);save();announce(result);chime(result.endsWith('!')?730:430)},
     interact:menu,context:setHint,
     moved:()=>{lastMotion.current=performance.now();settled.current=false;if(!walked.current){walked.current=true;if(cloud)void remote('walk');else{farm.current.steps=1;save()}}},
    })
@@ -297,7 +399,8 @@ export default function Play({cloud,backdrop=false,returnToWelcome,logout,sugges
    void kingdom('list').then(data=>{if(!disposed&&version===directoryVersion.current&&!kingdomPending.current)updateDirectory(data)}).catch(()=>{})
   }
   refresh()
-  const timer=setInterval(refresh,12000)
+  void syncSocial()
+  const timer=setInterval(()=>{refresh();void syncSocial()},10000)
   return()=>{disposed=true;clearInterval(timer)}
  },[cloud])
  const activeKingdom=directory?.active?.id,topic=directory?.active?.topic, player=directory?.player
@@ -329,7 +432,7 @@ export default function Play({cloud,backdrop=false,returnToWelcome,logout,sugges
   window.addEventListener('keydown',keyboard)
   return()=>window.removeEventListener('keydown',keyboard)
  },[panel])
- function sell(i:number,buy:boolean){if(cloud){void remote(buy?'buy':'sell',{item:i}).then(ok=>{if(ok)chime(550)});return}announce(trade(farm.current,i,buy));save();chime(buy?550:660)}
+ function sell(i:number,buy:boolean){if(cloud){void remote(buy?'buy':'sell',{item:i}).then(ok=>{if(ok)chime(550)});return}const result=trade(farm.current,i,buy);if(result.endsWith('purchased.')||result.endsWith('sold.'))awardLocal('Merchant',8);announce(result);save();chime(buy?550:660)}
  function choose(i:number){chosen.current=i;setSeed(i);pick(1);menu('')}
  function joystick(e:React.PointerEvent<HTMLDivElement>){
   const r=e.currentTarget.getBoundingClientRect(),x=(e.clientX-r.left-r.width/2)/(r.width/2),y=(e.clientY-r.top-r.height/2)/(r.height/2)
@@ -345,7 +448,7 @@ export default function Play({cloud,backdrop=false,returnToWelcome,logout,sugges
   <div className="vignette"/>
   {!loaded&&<div className="loading">{toast||'Preparing the village…'}</div>}
   {!backdrop&&<><header className="top">
-   <div className="brand frame"><span className="badge"><Icon n={5} size={34}/></span><div><h1>Bloomhaven</h1><span className="subtitle">V6 · {region?.name?.toUpperCase()??(position.map==='castle'?'TALA KEEP':position.map==='house'?'TALA COTTAGE':'MALAYA VALLEY')}</span></div></div>
+   <div className="brand frame"><span className="badge"><Icon n={5} size={34}/></span><div><h1>Bloomhaven</h1><span className="subtitle">V6.2 · {region?.name?.toUpperCase()??(position.map==='castle'?'TALA KEEP':position.map==='house'?'TALA COTTAGE':'MALAYA VALLEY')}</span></div></div>
    <div className="status frame"><span><Icon n={7} size={23}/><strong>{time}</strong></span><span><Icon n={4} size={23}/><strong>{snapshot.coins}</strong></span><span className="energyMeter"><meter aria-label="Energy" value={energy} max={100}/><small>{energy}</small></span><button className="bare" onClick={()=>menu('Settings')} aria-label="Settings"><Icon n={8} size={23}/></button></div>
   </header>
   {(!position.map||position.map==='village')&&<aside className="journal frame">
@@ -368,6 +471,7 @@ export default function Play({cloud,backdrop=false,returnToWelcome,logout,sugges
    <section className={storage||panel==='Satchel'?'frame dialog wideDialog':'frame dialog'} role="dialog" aria-modal="true" aria-label={shop?'Lina’s Seed Stall':panel} onClick={e=>e.stopPropagation()}>
     <div className="dialogHead"><h2>{shop?'Lina’s Seed Stall':panel==='sign'?'Malaya River':panel}</h2>{panel!=='Create character'&&<button className="close" aria-label="Close" onClick={()=>menu('')}>×</button>}</div>
     {shop&&<p>“Good soil and a little patience. What are we growing today?”</p>}
+    {panel==='Hearth Bakery'&&<><p>Fresh oat rolls and moon honey loaves, warm from the stone oven.</p><p>Energy · {energy}/100</p><div className="inventory"><div className="item"><Icon n={10}/><div><strong>Seeded oat roll</strong><small>12 coins · Restores up to 15 energy</small></div><button disabled={bakeryBusy||snapshot.coins<12||energy>=100} onClick={()=>void bakeryOrder('seed-roll')}>Buy 12</button></div><div className="item"><Icon n={10} color="#e3bd69"/><div><strong>Moon honey loaf</strong><small>20 coins · Restores up to 30 energy</small></div><button disabled={bakeryBusy||snapshot.coins<20||energy>=100} onClick={()=>void bakeryOrder('honey-loaf')}>Buy 20</button></div></div></>}
     {panel==='Satchel'&&<p>{total} harvested · Choose a seed to equip it.</p>}
     {shop&&<div className="inventory">{crops.map((crop,i)=><div className="item" key={crop.name}>
      <Icon n={9} size={24} color={crop.color}/><div><strong>{crop.name}</strong><small>{snapshot.seeds[i]} seeds · {snapshot.produce[i]} produce</small></div>
@@ -388,15 +492,32 @@ export default function Play({cloud,backdrop=false,returnToWelcome,logout,sugges
      </div></div>
     </>}
     {['Regional landmark','Dragon sanctuary'].includes(panel)&&region&&<>
-     <p>{region.feature} · {region.reward}</p><p>Trail supplies: {expedition.supplies}. Every landmark records a discovery and provides a ration.</p>
+     <p>{region.feature} · {region.reward}</p><p>Each regional landmark has a quiet dragon sanctuary. Discover it for one ration. Trail supplies: {expedition.supplies}.</p>
      <button disabled={journeyBusy} onClick={async()=>{await savePosition();await trail('gather',{region:region.id})}}>Gather ration</button>
-     {panel==='Dragon sanctuary'&&!expedition.dragon&&<form className="accountForm" onSubmit={async e=>{e.preventDefault();const form=new FormData(e.currentTarget);await savePosition();await trail('hatch',{kind:Number(form.get('kind')),name:String(form.get('name'))})}}>
+     <h3>Regional skills</h3><p>Mine ore, gather timber, cast a spell, or take a peaceful supply adventure here. Skills recover after 12 seconds.</p>
+     <div className="inventory"><button disabled={journeyBusy} onClick={()=>void trail('mine',{region:region.id})}>Mine ore · {expedition.ore??0}</button><button disabled={journeyBusy} onClick={()=>void trail('chop',{region:region.id})}>Gather timber · {expedition.lumber??0}</button><button disabled={journeyBusy||!expedition.supplies} onClick={()=>void trail('cast',{region:region.id})}>Cast field spell · {expedition.magic??0}</button><button disabled={journeyBusy||!expedition.supplies} onClick={()=>void trail('adventure',{region:region.id})}>Peaceful trail adventure · {expedition.adventures??0}</button></div>
+     {expedition.dragon&&<button disabled={journeyBusy||expedition.supplies<2||expedition.dragon.bond>=12} onClick={()=>void trail('sanctuary',{region:region.id})}>Rest dragon at sanctuary · 2 rations</button>}
+     {panel==='Dragon sanctuary'&&!expedition.dragon&&region.id==='dragonreach'&&<form className="accountForm" onSubmit={async e=>{e.preventDefault();const form=new FormData(e.currentTarget);await savePosition();await trail('hatch',{kind:Number(form.get('kind')),name:String(form.get('name'))})}}>
       <p>Gather a ration at the nest to discover your first egg, then choose a companion to hatch.</p>
       <label>Dragon egg<select name="kind">{species.map((name,i)=><option key={name} value={i}>{name} dragon</option>)}</select></label>
       <label>Dragon name<input name="name" minLength={2} maxLength={24} required/></label>
       <button disabled={!expedition.finds.includes('dragonreach')||journeyBusy}>Hatch egg</button>
      </form>}
-     {expedition.dragon&&<button onClick={()=>menu('Dragon companion')}>Manage dragon</button>}
+      {!expedition.dragon&&region.id!=='dragonreach'&&<p>Follow the sanctuary trail to Dragon’s Reach to adopt an egg.</p>}
+      {expedition.dragon&&<button onClick={()=>menu('Dragon companion')}>Manage dragon</button>}
+    </>}
+    {panel==='House plans'&&<>
+     <p>Current home · {houseLevels[(expedition.houseLevel??1)-1]}</p>
+     <ol>{houseLevels.map((name,i)=><li key={name}>{name}{i+1===(expedition.houseLevel??1)?' · Current':''}</li>)}</ol>
+     {(expedition.houseLevel??1)<5&&<button disabled={journeyBusy||snapshot.coins<(expedition.houseLevel??1)*125} onClick={async()=>{await savePosition();await trail('house')}}>Upgrade · {(expedition.houseLevel??1)*125} coins</button>}
+     <h3>Furnish your cottage</h3><p>Choose which unlocked pieces to display. Your arrangement is personal and saved with your journey.</p>
+     {furnitureCatalog.map(item=><button key={item.id} disabled={journeyBusy||item.unlock>(expedition.houseLevel??1)} aria-pressed={(expedition.furniture??[]).includes(item.id)} onClick={()=>void trail('furnish',{item:item.id})}>{item.name} · {item.unlock>(expedition.houseLevel??1)?'Unlocks at level '+item.unlock:(expedition.furniture??[]).includes(item.id)?'Store':'Place'}</button>)}
+     {(journeyError||toast)&&<p role="status">{journeyError||toast}</p>}
+    </>}
+    {panel==='Coral fishing pier'&&region?.id==='coral'&&<>
+     <p>Cast from the safe tide pool. Each catch earns 8 coins and adds one fish to your expedition satchel.</p>
+     <p>Fish · {expedition.fish??0}</p><button disabled={journeyBusy} onClick={async()=>{await savePosition();await trail('fish',{region:'coral'})}}>Cast fishing line</button>
+     {(journeyError||toast)&&<p role="status">{journeyError||toast}</p>}
     </>}
     {panel==='Ironleaf Smithy'&&<>
      <p>The smithy outfits travelers with collectible fantasy blades. Equipped blades appear on your sprite.</p>
@@ -408,25 +529,32 @@ export default function Play({cloud,backdrop=false,returnToWelcome,logout,sugges
      <p>{expedition.dragon.name} · {species[expedition.dragon.kind]} dragon</p>
      <p>{['Hatchling','Young','Adult'][dragonStage(expedition.dragon.bond)]} · Friendship {expedition.dragon.bond}/12</p>
      <p>Trail rations: {expedition.supplies}</p>
+     <div className="dragonAbilities">
+      <p>Trail Sense · {expedition.dragon.bond>=4?'Unlocked':'Unlocks at friendship 4'}</p>
+      {expedition.dragon.bond>=4&&region&&<button disabled={journeyBusy||expedition.supplies>=24} onClick={()=>void trail('scout')}>Scout for a ration</button>}
+      <p>Dragon flight · {expedition.dragon.bond>=10?'Unlocked':'Unlocks at friendship 10'}</p>
+      {expedition.dragon.bond>=10&&[ {id:'village',name:'Bloomhaven Kingdom'},...regions ].filter(place=>dragonFlightAllowed(expedition,game.current?.actions()?.position(),place.id)).map(place=><button key={place.id} disabled={journeyBusy} onClick={()=>void trail('flight',{region:place.id})}>Fly to {place.name}</button>)}
+     </div>
      <button disabled={!expedition.supplies||journeyBusy||expedition.dragon.bond>=12} onClick={()=>void trail('feed')}>Feed dragon</button>
     </>}
     {['World atlas','Regional landmark','Dragon sanctuary','Dragon companion'].includes(panel)&&(journeyError||toast)&&<p role="status">{journeyError||toast}</p>}
-    {panel==='Kingdoms'&&cloud&&<KingdomPanel directory={directory} status={linkStatus} presence={presenceCount} busy={kingdomBusy} error={kingdomError} act={(action,args)=>void roomAction(action,args)}/>}
+    {panel==='Kingdom safety'&&cloud&&<><SocialPanel view={socialView} busy={socialBusy} act={(op,args)=>void syncSocial(op,args)} moderationView={moderationView} moderationBusy={moderationBusy} moderationError={moderationError} moderate={(op,args)=>void syncModeration(op,args)}/>{socialNotice&&<p role="status">{socialNotice}</p>}</>}
+    {panel==='Kingdoms'&&cloud&&<><KingdomPanel directory={directory} status={linkStatus} presence={presenceCount} busy={kingdomBusy||developmentBusy} error={kingdomError} act={(action,args)=>void roomAction(action,args)} development={developmentState} coins={snapshot.coins} ore={expedition.ore??0} lumber={expedition.lumber??0} onDevelop={()=>void syncDevelopment('build')}/><button onClick={()=>menu('Kingdom safety')}>Kingdom safety and greetings</button></>}
     {panel==='Royal garden'&&<><p>{directory?.active?directory.active.name+' has planted '+(directory.active.garden??0)+' of the eight garden beds.':'Join a signed-in kingdom to help plant the shared garden.'}</p>
      {directory?.active&&<button disabled={kingdomBusy||directory.active.contributed||(directory.active.garden??0)>=8} onClick={()=>void roomAction('garden')}>{directory.active.contributed?'Already planted':'Plant a flower'}</button>}
      {kingdomError&&<p role="alert">{kingdomError}</p>}</>}
     {villagers.map(npc=>panel===npc.name?<p key={npc.name}>{npc.role}</p>:null)}
     {hallFixtures.map(feature=>panel===feature.name?<p key={feature.name}>{feature.name==='Royal library'?'The royal archives record the founding of Tala Commons.':feature.name==='Throne of Tala'?'The crest depicts the lanterns that guide travelers home.':'The hall is open to travelers and visiting farmers.'}</p>:null)}
-    {panel==='Professions'&&cloud&&<div className="inventory">
+    {panel==='Professions'&&<><p>{cloud?'Choose a profession. Progress is tied to verified cloud gameplay.':'Choose a profession for this browser. Guest profession progress stays on this device.'}</p><div className="inventory">
      {(Object.keys(professions) as Profession[]).map(role=>{
       const xp=specialty?.xp[role]??0
       return <div className="item" key={role}><div><strong>{role} · Level {professionLevel(xp)}</strong><small>{professions[role].task}</small><small>{xp} XP · {xp>=30?'Title earned: '+professions[role].title:'Title unlocks at 30 XP'}</small></div>
-       <button disabled={professionBusy||specialty?.chosen===role} onClick={()=>void refreshProfession('choose',role)}>{specialty?.chosen===role?'Selected':'Choose'}</button>
+       <button disabled={professionBusy||specialty?.chosen===role} onClick={()=>{if(cloud)void refreshProfession('choose',role);else{const updated={chosen:role,xp:{...(specialty?.xp??{})} as Record<Profession,number>};setSpecialty(updated);try{localStorage.setItem(key+'-profession',JSON.stringify(updated))}catch{}}}}>{specialty?.chosen===role?'Selected':'Choose'}</button>
       </div>
      })}
      {professionError&&<p role="alert">{professionError}</p>}
-    </div>}
-    {panel==='Settings'&&<div className="settings"><button onClick={()=>{sound.current=muted;setMuted(!muted);try{localStorage.setItem(key+'-sound',muted?'on':'off')}catch{}}}>Sound effects {muted?'off':'on'}</button><button onClick={()=>menu('How to play')}>How to play</button>{cloud&&<button onClick={()=>menu('Account settings')}>Account settings</button>}{cloud&&<button onClick={()=>menu('Professions')}>Professions</button>}{returnToWelcome&&<button onClick={returnToWelcome}>Title screen</button>}</div>}
+    </div>{professionError&&<p role="alert">{professionError}</p>}</>}
+    {panel==='Settings'&&<div className="settings"><button onClick={()=>{sound.current=muted;setMuted(!muted);try{localStorage.setItem(key+'-sound',muted?'on':'off')}catch{}}}>Sound effects {muted?'off':'on'}</button><button onClick={()=>menu('How to play')}>How to play</button>{cloud&&<button onClick={()=>menu('Account settings')}>Account settings</button>}<button onClick={()=>menu('Professions')}>Professions</button>{returnToWelcome&&<button onClick={returnToWelcome}>Title screen</button>}</div>}
     {cloud&&['Create character','Account settings'].includes(panel)&&<>
      <form className="accountForm" onSubmit={updateProfile}>
       <label>Username<input name="username" defaultValue={panel==='Create character'&&typeof suggestedName==='string'?suggestedName:profileName} minLength={2} maxLength={24} required/></label>
@@ -438,7 +566,7 @@ export default function Play({cloud,backdrop=false,returnToWelcome,logout,sugges
     </>}
     {panel==='How to play'&&<ul className="help"><li>Move with WASD, arrows, or the touch joystick.</li><li>Press 1–4 to equip a tool. Press Space or click a nearby plot to use it.</li><li>Hoe rough soil, plant seeds, then water once. Watered crops grow even when you leave.</li><li>Harvest ripe crops with the basket. Press E near Lina to buy and sell.</li><li>Press I for the satchel, M for the map, or Esc for settings.</li></ul>}
     {panel==='sign'&&<p>Malaya River. Cross the plank bridge to reach Silong Hall and the orchid grove.</p>}
-    {!['shop','Satchel','Map','Settings','How to play','sign','Create character','Account settings','Wardrobe','Kitchen','Dining table','Bookshelf','Storage chest','Kingdoms','Royal garden','Professions','World atlas','Regional landmark','Dragon sanctuary','Dragon companion','Ironleaf Smithy',...villagers.map(v=>v.name),...hallFixtures.map(f=>f.name)].includes(panel)&&<p>{panel==='Tala Cottage'?'Your farmhouse overlooks the garden. Your crops and satchel save as you play.':'A quiet stop along the village trail.'}</p>}
+    {!['shop','Hearth Bakery','Satchel','Map','Settings','How to play','sign','Create character','Account settings','Wardrobe','Kitchen','Dining table','Bookshelf','Storage chest','Kingdoms','Kingdom safety','Royal garden','Professions','World atlas','Regional landmark','Dragon sanctuary','Dragon companion','Coral fishing pier','Ironleaf Smithy','House plans',...villagers.map(v=>v.name),...hallFixtures.map(f=>f.name)].includes(panel)&&<p>{panel==='Tala Cottage'?'Your farmhouse overlooks the garden. Your crops and satchel save as you play.':'A quiet stop along the village trail.'}</p>}
    </section>
   </div>}</>}
  </main>

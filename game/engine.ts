@@ -1,8 +1,8 @@
 import * as Phaser from 'phaser'
 import {bindMovement,editable} from './input'
-import {blocked,box,buildings,bridges,farmer,garden,ground,H,lina,riverWidth,scenery,shore,sign,spawn,T,W} from './world'
+import {blocked,box,buildings,cottageFinish,bridges,farmer,garden,ground,H,lina,riverWidth,scenery,shore,sign,spawn,T,W} from './world'
 import {crops,ready,type Farm} from './farm'
-import {door,drawRoom,inside,room,roomBlocked,roomPlaces} from './house'
+import {door,drawFurniture,drawPlans,drawRoom,houseFinish,inside,room,roomBlocked,roomPlaces} from './house'
 import {castleBlocked,castleEntry,castleExit,castleExterior,castleRoom,drawCastle,hallFixtures,keep,market,royalGarden} from './medieval'
 import {routine,villageRoute,villagers} from './villagers'
 import type {Avatar,Peer} from './kingdom'
@@ -10,8 +10,8 @@ import {CHUNK,REGION_W,REGION_H,gate,trailEntry,trailGate,trailSite,outdoorsBloc
 import {blades,dragonStage,type Dragon} from './journey'
 export type Checkpoint={x:number;y:number;map?:'village'|'house'|'castle'|RegionId}
 export type Controls={x:number;y:number;paused:boolean;tool:number}
-export type GameHooks={farm:Farm; now:()=>number; appearance:()=>number; start?:Checkpoint; dragon:()=>Dragon|null; blade:()=>number; peers:()=>ReadonlyMap<string,Peer>; villageGarden:()=>number; travel:()=>void; ambient?:boolean; controls:Controls; apply:(i:number,tool:number)=>void; interact:(place:string)=>void; moved:()=>void; context:(label:string)=>void}
-export type GameActions={use:()=>void; interact:()=>void; position:()=>Checkpoint; map:()=>string; clearInput:()=>void; avatar:()=>Omit<Avatar,'name'>; go:(zone:'village'|RegionId)=>void}
+export type GameHooks={farm:Farm; now:()=>number; appearance:()=>number; start?:Checkpoint; dragon:()=>Dragon|null; blade:()=>number; houseLevel:()=>number; houseFurniture:()=>string[]; peers:()=>ReadonlyMap<string,Peer>; hidden:(player:string)=>boolean; villageGarden:()=>number; villageDevelopment:()=>number; travel:()=>void; ambient?:boolean; controls:Controls; apply:(i:number,tool:number)=>void; interact:(place:string)=>void; moved:()=>void; context:(label:string)=>void}
+export type GameActions={use:()=>void; interact:()=>void; position:()=>Checkpoint; map:()=>string; clearInput:()=>void; avatar:()=>Omit<Avatar,'name'>; go:(zone:'village'|RegionId,air?:boolean)=>void}
 export function launch(parent:HTMLElement,hooks:GameHooks){
  let actions:GameActions|undefined
  const keyboard=hooks.ambient?undefined:bindMovement(()=>!hooks.controls.paused)
@@ -20,10 +20,11 @@ export function launch(parent:HTMLElement,hooks:GameHooks){
   region?:RegionId
   chunks=new Map<string,{view:Phaser.GameObjects.Image}>()
   chunkCenter=''
+  houseSkinLevel=-1;houseSkinFurniture='';homeSkin!:Phaser.Textures.CanvasTexture;cottageSkin!:Phaser.Textures.CanvasTexture
   companion!:Phaser.GameObjects.Image
   sanctuary!:Phaser.GameObjects.Image
-  inHouse=false;inCastle=false;castleView!:Phaser.GameObjects.Image;castlePng=''
-  gardenView!:Phaser.Textures.CanvasTexture;gardenCount=-1
+  inHouse=false;inCastle=false;castleView!:Phaser.GameObjects.Image;castlePng='';keepSkinLevel=-1
+  gardenView!:Phaser.Textures.CanvasTexture;gardenCount=-1;gardenDevelopment=-1
   avatars=new Map<string,{sprite:Phaser.GameObjects.Image;label:Phaser.GameObjects.Text;dragon:Phaser.GameObjects.Image}>()
   workMarks!:Phaser.GameObjects.Graphics
   villagers: {sprite:Phaser.GameObjects.Image;route:ReturnType<typeof villageRoute>;visible:boolean}[]=[]
@@ -65,7 +66,10 @@ export function launch(parent:HTMLElement,hooks:GameHooks){
    this.add.image(garden.x,garden.y,'garden').setOrigin(0).setDepth(-95)
    this.marker=this.add.graphics().setDepth(-94)
    this.effects=this.add.graphics().setDepth(-96)
-   const home=this.texture('farmhouse',room.w,room.h);drawRoom(home.context);home.refresh();this.roomPng=home.canvas.toDataURL()
+   this.homeSkin=this.texture('farmhouse',room.w,room.h)
+   this.cottageSkin=this.texture('cottage-upgrade',148,100)
+   this.add.image(325,152,'cottage-upgrade').setOrigin(0).setDepth(244)
+   this.renderHouseLevel()
    this.playerTexture=this.texture('farmer',32,34)
    this.hero=this.add.image(this.px,this.py,'farmer').setOrigin(.5,30/34)
    const npc=this.texture('lina',32,34);farmer(npc.context,16,30,2,0,true);npc.refresh()
@@ -73,7 +77,7 @@ export function launch(parent:HTMLElement,hooks:GameHooks){
    const keepMap=this.texture('castle-hall',castleRoom.w,castleRoom.h);drawCastle(keepMap.context);keepMap.refresh();this.castlePng=keepMap.canvas.toDataURL()
    this.gardenView=this.texture('royal-garden',60,35)
    this.add.image(royalGarden.x-30,royalGarden.y-20,'royal-garden').setOrigin(0).setDepth(-85)
-   this.paintRoyalGarden()
+   this.paintRoyalGarden();this.renderKeepDevelopment()
    const avatars=this.texture('movement-atlas',512,544)
    for(let outfit=0;outfit<4;outfit++)for(let dir=0;dir<4;dir++)for(let frame=0;frame<4;frame++){
     const x=(outfit*4+dir)*32,y=frame*34
@@ -118,7 +122,7 @@ export function launch(parent:HTMLElement,hooks:GameHooks){
    if(initialRegion&&hooks.start)this.setLocation(initialRegion.id,outdoorsBlocked(hooks.start.x,hooks.start.y,initialRegion.id)?trailEntry:hooks.start)
    if(hooks.start?.map==='house')this.setLocation('house',roomBlocked(hooks.start.x,hooks.start.y)?inside:hooks.start)
    if(hooks.start?.map==='castle')this.setLocation('castle',castleBlocked(hooks.start.x,hooks.start.y)?castleEntry:hooks.start)
-   actions={use:()=>this.use(),interact:()=>this.interact(),position:()=>({x:this.px,y:this.py,map:this.zone()}),map:()=>this.inCastle?this.castlePng:this.inHouse?this.roomPng:this.mapPng,avatar:()=>({x:this.px,y:this.py,map:this.zone(),dir:this.dir,moving:this.moving,outfit:hooks.appearance()}),clearInput:()=>{keyboard?.reset();this.destination=undefined},go:zone=>this.travel(zone)}
+   actions={use:()=>this.use(),interact:()=>this.interact(),position:()=>({x:this.px,y:this.py,map:this.zone()}),map:()=>this.inCastle?this.castlePng:this.inHouse?this.roomPng:this.mapPng,avatar:()=>({x:this.px,y:this.py,map:this.zone(),dir:this.dir,moving:this.moving,outfit:hooks.appearance()}),clearInput:()=>{keyboard?.reset();this.destination=undefined},go:(zone,air)=>this.travel(zone,air)}
   }
   zone():Avatar['map']{return this.region??(this.inCastle?'castle':this.inHouse?'house':'village')}
   features(){return this.inCastle?[...hallFixtures,{name:'Exit',...castleExit}]:roomPlaces}
@@ -138,16 +142,16 @@ export function launch(parent:HTMLElement,hooks:GameHooks){
    if(!home)camera.centerOn(this.px,this.py)
    this.companion.setPosition(point.x-20,point.y);this.paintRegion()
   }
-  travel(zone:Avatar['map']){
+  travel(zone:Avatar['map'],air=false){
    if(this.transitioning)return
    const camera=this.cameras.main
    this.transitioning=true
    camera.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE,()=>{
     this.setLocation(zone,regionById(zone)?trailEntry:zone==='castle'?castleEntry:zone==='house'?inside:this.region?gate:this.inCastle?{x:keep.x,y:keep.y+10}:door);hooks.travel()
-    camera.fadeIn(180,35,41,34)
+    camera.fadeIn(air?440:180,air?164:35,air?198:41,air?206:34)
     camera.once(Phaser.Cameras.Scene2D.Events.FADE_IN_COMPLETE,()=>{this.transitioning=false})
    })
-   camera.fadeOut(150,35,41,34)
+   camera.fadeOut(air?360:150,air?164:35,air?198:41,air?206:34)
   }
   fixture(){return this.features().filter(p=>this.near(p,22)).sort((a,b)=>Math.hypot(a.x-this.px,a.y-this.py)-Math.hypot(b.x-this.px,b.y-this.py))[0]}
   zoom(){
@@ -168,8 +172,8 @@ export function launch(parent:HTMLElement,hooks:GameHooks){
    if(hooks.controls.paused||this.transitioning)return
    this.destination=undefined
    if(this.region){
-    if(this.near(trailGate,25))hooks.interact('World atlas')
-    else if(this.near(trailSite,25))hooks.interact(this.region==='dragonreach'?'Dragon sanctuary':'Regional landmark')
+    if(this.near(trailGate,25))hooks.interact(this.region==='coral'?'Coral fishing pier':'World atlas')
+    else if(this.near(trailSite,25))hooks.interact('Dragon sanctuary')
     return
    }
    if(this.inHouse){
@@ -217,6 +221,15 @@ export function launch(parent:HTMLElement,hooks:GameHooks){
    })
    this.plots.refresh()
   }
+  renderHouseLevel(){
+   const level=hooks.houseLevel()
+   const furniture=hooks.houseFurniture(),signature=furniture.join(',')
+   if(this.houseSkinLevel===level&&this.houseSkinFurniture===signature)return
+   this.houseSkinLevel=level;this.houseSkinFurniture=signature
+   const r=this.homeSkin.context;r.clearRect(0,0,room.w,room.h);drawRoom(r);houseFinish(r,level);drawFurniture(r,furniture);drawPlans(r);this.homeSkin.refresh()
+   this.roomPng=this.homeSkin.canvas.toDataURL()
+   const c=this.cottageSkin.context;c.clearRect(0,0,148,100);c.save();c.translate(-325,-152);cottageFinish(c,level);c.restore();this.cottageSkin.refresh()
+  }
   paintRegion(){
    if(!this.region)return
    const x=Math.floor(this.px/CHUNK),y=Math.floor(this.py/CHUNK),camera=this.cameras.main
@@ -262,8 +275,9 @@ export function launch(parent:HTMLElement,hooks:GameHooks){
   }
   paintRoyalGarden(){
    const count=hooks.villageGarden()
-   if(this.gardenCount===count)return
-   this.gardenCount=count
+   const development=hooks.villageDevelopment()
+   if(this.gardenCount===count&&this.gardenDevelopment===development)return
+   this.gardenCount=count;this.gardenDevelopment=development
    const c=this.gardenView.context;c.clearRect(0,0,60,35)
    box(c,0,7,60,22,'#53644b');box(c,2,8,56,17,'#a49b75')
    for(let i=0;i<8;i++){
@@ -272,13 +286,25 @@ export function launch(parent:HTMLElement,hooks:GameHooks){
     if(i<count){box(c,x+5,y,1,6,'#355d45');box(c,x+3,y,5,2,'#79a858');box(c,x+4,y-1,3,2,i%2?'#e18791':'#e6bb63')}
    }
    box(c,25,26,2,9,'#5d4438');box(c,17,23,19,5,'#ba895b');box(c,19,24,14,1,'#e2bd84')
+   if(development>=1){box(c,1,4,2,5,'#73503a');box(c,0,2,4,3,'#d4ab70');box(c,57,4,2,5,'#73503a');box(c,56,2,4,3,'#d4ab70')}
+   if(development>=2){box(c,21,4,18,3,'#735247');box(c,23,2,14,3,'#ad7157');box(c,25,1,10,2,'#dcae77')}
+   if(development>=3){box(c,5,29,8,3,'#8d795a');box(c,6,30,6,1,'#d5bd8d');box(c,46,29,8,3,'#8d795a');box(c,47,30,6,1,'#d5bd8d')}
+   if(development>=4){box(c,27,6,6,5,'#5a7180');box(c,28,7,4,3,'#8fc2ba');box(c,29,5,2,2,'#d9e3c4')}
+   if(development>=5){box(c,18,31,24,3,'#6d4b3c');box(c,20,28,20,4,'#865d47');box(c,22,27,16,2,'#c39462');box(c,25,26,10,2,'#e6bf7e')}
    this.gardenView.refresh()
+  }
+  renderKeepDevelopment(){
+   const level=hooks.villageDevelopment()
+   if(this.keepSkinLevel===level)return
+   this.keepSkinLevel=level
+   const art=this.textures.get('tala-keep-exterior') as Phaser.Textures.CanvasTexture,c=art.context
+   c.clearRect(0,0,184,136);c.save();c.translate(92,127);c.scale(1.47,1.34);c.translate(-keep.x,-keep.y);castleExterior(c,level);c.restore();art.refresh()
   }
   updateNeighbors(time:number,dt:number){
    const zone=this.zone(),targets=new Set<string>(),identities=new Set<string>()
    const t=1-Math.exp(-dt/85)
    for(const [session,p] of hooks.peers()){
-    if(p.map!==zone||zone==='house'||performance.now()-p.seen>5500||identities.has(p.player))continue
+    if(hooks.hidden(p.player)||p.map!==zone||zone==='house'||performance.now()-p.seen>5500||identities.has(p.player))continue
     identities.add(p.player);targets.add(session)
     let view=this.avatars.get(session)
     if(!view){
@@ -367,9 +393,9 @@ export function launch(parent:HTMLElement,hooks:GameHooks){
      this.effects.fillStyle(i%4===0?0xa5d9c0:0x7ab8b0,.32+.18*Math.sin(i+time/420)).fillRect(Math.round(x),Math.round(y),i%6+2,1)
     }
    }
-   this.paintRoyalGarden()
+   this.paintRoyalGarden();this.renderKeepDevelopment()
    this.updateNeighbors(time,dt)
-   this.paintRegion();this.updateDragons(time,dt)
+   this.renderHouseLevel();this.paintRegion();this.updateDragons(time,dt)
    this.marker.clear()
    if(this.tile>=0){
     const {x,y}=this.center(this.tile);this.marker.lineStyle(1,0xffedb0,.92).strokeRect(x-7,y-7,14,14)

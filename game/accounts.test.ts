@@ -19,11 +19,12 @@ test('additive migrations isolate saves and enforce server-owned changes',async(
       as 'select nullif(current_setting(''request.jwt.claim.sub'', true),'''')::uuid';
     insert into auth.users values ('${alice}'), ('${ben}');
   `)
-  for(const name of ['202611270001_farm_foundation.sql','202611270002_account_saves.sql','202611270003_house.sql']){
+  for(const name of ['202611270001_farm_foundation.sql','202611270002_account_saves.sql','202611270003_house.sql','202611290012_hearth_bakery.sql']){
    await db.exec(await readFile(new URL('../supabase/migrations/'+name,import.meta.url),'utf8'))
   }
   await db.exec('set role anon')
   await assert.rejects(db.query("select public.bloomhaven_save('load')"),/permission denied/)
+  await assert.rejects(db.query("select public.bloomhaven_bakery('seed-roll')"),/permission denied/)
   async function signIn(id:string){
    await db.exec('reset role; set role authenticated')
    await db.query("select set_config('request.jwt.claim.sub',$1,false)",[id])
@@ -92,6 +93,13 @@ test('additive migrations isolate saves and enforce server-owned changes',async(
   assert.equal(inside.farm.home?.energy,100)
   assert.equal(inside.farm.home?.food[1],0)
   assert.equal((await run('home',inside.revision,{action:'rest'})).farm.home?.energy,100)
+  await db.exec('reset role')
+  await db.query("update public.player_saves set farm=jsonb_set(farm,'{home,energy}','85') where player_id=$1",[alice])
+  await signIn(alice)
+  const bakery=(await db.query<{save:Save}>("select public.bloomhaven_bakery('seed-roll') as save")).rows[0].save
+  assert.equal(bakery.farm.home?.energy,100)
+  assert.equal(bakery.farm.coins,516)
+  await assert.rejects(db.query("select public.bloomhaven_bakery('mystery')"),/bakery item/)
   await assert.rejects(db.query("select public.bloomhaven_farm_v2('load')"),/permission denied/)
  }finally{await db.close()}
 })

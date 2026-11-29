@@ -30,9 +30,12 @@ const testPassword='Village-test9'
  }
  for(const u of users)await sql(u.id,tx=>tx.query("select public.bloomhaven_save('profile',null,$1::jsonb)",[JSON.stringify({username:u.name,appearance:u.name==='Ivo'?3:0})]))
  const rpc=(id,fn,args)=>sql(id,async tx=>{
-  const p=fn==='bloomhaven_save'?[args.operation,args.expected_revision,JSON.stringify(args.args)]:fn==='bloomhaven_profession'?[args.operation,args.choice]:[args.operation,JSON.stringify(args.args)]
-  return (await tx.query('select public.'+fn+(p.length===3?'($1,$2,$3::jsonb)':fn==='bloomhaven_profession'?'($1,$2)':'($1,$2::jsonb)')+' as result',p)).rows[0].result
+  const p=fn==='bloomhaven_save'?[args.operation,args.expected_revision,JSON.stringify(args.args)]:fn==='bloomhaven_profession'?[args.operation,args.choice]:fn==='bloomhaven_bakery'?[args.item]:[args.operation,JSON.stringify(args.args)]
+  return (await tx.query('select public.'+fn+(p.length===3?'($1,$2,$3::jsonb)':fn==='bloomhaven_profession'?'($1,$2)':p.length===1?'($1)':'($1,$2::jsonb)')+' as result',p)).rows[0].result
  })
+ await rpc(users[0].id,'bloomhaven_journey',{operation:'read',args:{}})
+ await rpc(users[0].id,'bloomhaven_profession',{operation:'choose',choice:'Village Leader'})
+ await db.query("update public.player_journeys set data=data||'{\"ore\":5,\"lumber\":5}'::jsonb where player_id=$1",[users[0].id])
  const sockets=new WebSocketServer({noServer:true}),rooms=new Map(),positions=[]
  const sendPresence=topic=>{
   const group=rooms.get(topic)
@@ -95,7 +98,7 @@ const testPassword='Village-test9'
     json(200,{access_token:jwt(u.id),token_type:'bearer',refresh_token:'test-'+u.name,expires_in:3600,user:{id:u.id,email:u.email,role:'authenticated',aud:'authenticated',created_at:new Date().toISOString(),user_metadata:{}}});return
    }
    const fn=path.split('/').at(-1)
-   if(['bloomhaven_save','bloomhaven_kingdom','bloomhaven_profession','bloomhaven_journey'].includes(fn)){
+   if(['bloomhaven_save','bloomhaven_kingdom','bloomhaven_profession','bloomhaven_journey','bloomhaven_social','bloomhaven_development','bloomhaven_moderation','bloomhaven_bakery'].includes(fn)){
     const id=identity(req.headers.authorization||'')
     if(!users.some(u=>u.id===id)){json(401,{message:'Test session required'});return}
     json(200,await rpc(id,fn,data));return
@@ -149,8 +152,23 @@ const testPassword='Village-test9'
   await p.getByLabel('Join by invitation code').fill(code)
   await p.getByRole('button',{name:'Join by code'}).click()
   await Promise.all([a,p].map(page=>page.getByText('Connected · 2/8 online',{exact:true}).waitFor()))
+  const privacyButton='Kingdom safety and greetings'
+  await p.getByRole('button',{name:privacyButton}).click()
+  await p.getByRole('button',{name:'Send greeting'}).click()
+  await p.getByText('Greeting sent.',{exact:true}).waitFor()
+  await a.getByRole('button',{name:privacyButton}).click()
+  await a.getByText('Ivo · Hello!',{exact:true}).waitFor()
+  await a.getByRole('button',{name:'Report',exact:true}).click()
+  await a.getByRole('button',{name:'Submit report'}).click()
+  await a.getByText('Report saved.',{exact:true}).waitFor()
+  await a.getByRole('button',{name:'Block',exact:true}).click()
+  await a.getByRole('button',{name:'Unblock',exact:true}).waitFor()
+  await p.getByText('No other members are available.',{exact:true}).waitFor()
+  await a.getByRole('button',{name:'Unblock',exact:true}).click()
+  await a.getByRole('button',{name:'Block',exact:true}).waitFor()
   await Promise.all([close(a),close(p)])
   await waitName(a,'Ivo');await waitName(p,'Tala')
+  await nav(a);await a.getByText(/Community works/).waitFor();await a.getByRole('button',{name:'Contribute materials'}).click();await a.getByText('Community works · Stone market arcade',{exact:true}).waitFor();await close(a)
   await a.keyboard.down('w');await a.waitForTimeout(360);await a.keyboard.up('w')
   const samples=positions.filter(d=>d.player===users[0].id)
   assert.ok(samples.some(d=>d.moving));assert.ok(new Set(samples.map(d=>d.y)).size>1)
@@ -208,7 +226,7 @@ const testPassword='Village-test9'
   assert.equal((await rpc(firstUser,'bloomhaven_journey',{operation:'read',args:{}})).dragon.name,'Wassa')
   assert.equal((await rpc(secondUser,'bloomhaven_journey',{operation:'read',args:{}})).dragon,null)
   assert.deepEqual(errors,[])
-  console.log('PASS two signed-in Edge browser sessions: public join, private creation, rejected bad invitation, accepted code, presence, remote canvas names, movement and outfit broadcast, durable shared garden, leave, topic rotation, rejoin, reload, castle entry and exit, Explorer level, cloud dragon hatching, companion broadcast in Dragon’s Reach, and separate dragon ownership.')
+  console.log('PASS two signed-in Edge browser sessions: public join, private creation, rejected bad invitation, accepted code, presence, remote canvas names, movement and outfit broadcast, shared garden and tiered community construction, leave, topic rotation, rejoin, reload, castle entry and exit, Explorer level, cloud dragon hatching, companion broadcast, separate dragon ownership, greetings, reporting, blocking, and unblocking.')
  }finally{
   await b.close();for(const ws of sockets.clients)ws.terminate();await new Promise(resolve=>server.close(resolve));await db.close()
  }

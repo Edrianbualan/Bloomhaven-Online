@@ -1,11 +1,16 @@
 'use client'
 import type {Action,KingdomArgs,KingdomDirectory,LinkStatus} from '../game/kingdom'
-export function KingdomPanel({directory,status,presence,busy,error,act}:{directory:KingdomDirectory|null;status:LinkStatus;presence:number|null;busy:boolean;error:string;act:(operation:Action,args?:KingdomArgs)=>void}){
+import type {Development} from '../game/development'
+const buildings=['Wayfarer’s commons','Stone market arcade','Keeper’s infirmary','River bridgeworks','Tala’s royal conservatory','Kingdom grand hall']
+export function KingdomPanel({directory,status,presence,busy,error,act,development,coins,ore,lumber,onDevelop}:{directory:KingdomDirectory|null;status:LinkStatus;presence:number|null;busy:boolean;error:string;act:(operation:Action,args?:KingdomArgs)=>void;development:Development|null;coins:number;ore:number;lumber:number;onDevelop:()=>void}){
  const current=directory?.active
  return <div className="kingdomPanel">
   {current&&<div className="kingdomCurrent">
    <strong>{current.name}</strong><span>{status} · {presence??current.online}/{current.capacity} online</span>
    <p>Royal garden · {current.garden??0}/8 planting contributions</p>
+   <h3>Community works · {buildings[development?.level??0]}</h3>
+   {development&&development.level<5&&<><p>Next stage · {development.nextCoins} coins · {development.nextOre} ore · {development.nextLumber} timber</p><button disabled={busy||coins<development.nextCoins||ore<development.nextOre||lumber<development.nextLumber} onClick={onDevelop}>Contribute materials</button></>}
+   {development?.level===5&&<p>The kingdom’s five shared building stages are complete.</p>}
    {current.code&&<label>Invitation code <input readOnly value={current.code} onFocus={e=>e.currentTarget.select()}/></label>}
    <button disabled={busy} onClick={()=>act('leave')}>Leave kingdom</button>
   </div>}

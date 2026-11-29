@@ -1,3 +1,5 @@
+import type {SocialArgs,SocialOp,SocialView} from './social'
+import type {Development,ModerationArgs,ModerationOp,ModerationView} from './development'
 import {createClient} from '@supabase/supabase-js'
 import type {Farm} from './farm'
 import type {Checkpoint} from './engine'
@@ -6,11 +8,15 @@ import type {Action,KingdomArgs,KingdomDirectory} from './kingdom'
 const url=process.env.NEXT_PUBLIC_SUPABASE_URL
 const key=process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
 export const configured=!!url && !!key
-export type Profession='Farmer'|'Merchant'|'Builder'|'Explorer'
+export type Profession='Farmer'|'Blacksmith'|'Miner'|'Merchant'|'Builder'|'Fisherman'|'Explorer'|'Knight'|'Mage'|'Dragon Keeper'|'Lumberjack'|'Village Leader'
 export type ProfessionProgress={chosen:Profession;xp:Record<Profession,number>}
 import type {Journey,JourneyOp,JourneyArgs} from './journey'
 type Database={public:{Tables:Record<never,never>;Views:Record<never,never>;Functions:{
  bloomhaven_kingdom:{Args:{operation:Action;args:KingdomArgs};Returns:KingdomDirectory}
+ bloomhaven_social:{Args:{operation:SocialOp;args:SocialArgs};Returns:SocialView}
+ bloomhaven_development:{Args:{operation:'read'|'build';args:Record<string,never>};Returns:Development}
+ bloomhaven_moderation:{Args:{operation:ModerationOp;args:ModerationArgs};Returns:ModerationView}
+ bloomhaven_bakery:{Args:{item:string};Returns:Save}
  bloomhaven_journey:{Args:{operation:JourneyOp;args:JourneyArgs};Returns:Journey}
  bloomhaven_profession:{Args:{operation:'read'|'choose'|'keep';choice:Profession|null};Returns:ProfessionProgress}
  bloomhaven_save:{Args:{operation:Operation;expected_revision:number|null;args:Args};Returns:Save}

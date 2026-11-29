@@ -46,3 +46,45 @@ Production guest browser checks passed for farming, timed harvest, trading, save
 - The two-browser suite signed in separately through a local Auth and Realtime protocol fixture with real migration SQL. It covered joining by code, presence, movement, regional companions, reload and isolated dragon ownership. Managed Supabase and external-device networking remain unverified.
 - The Auth browser suite exercised registration, confirmation, sign-in, password recovery, save reload, sign-out and text-entry behavior with a local fixture. Production email delivery was outside that test.
 - TypeScript and the production static build passed. Edge browser checks visited all seven new regions, walked to the sanctuary, named and hatched a dragon, fed it, verified guest reload persistence, purchased the first smithy tier, and entered the expanded keep.
+
+## Age of Kingdoms V6.1
+
+- Added authenticated dragon Trail Sense ration scouting with friendship, cooldown, pouch-capacity checks, and saved progress. Added dragon flight to discovered regions and back to Bloomhaven, with friendship and location restrictions.
+- Added kingdom preset greetings, moderation reports, block/unblock controls, mutual-block roster filtering, private persistent records, and server-side rate limits.
+- Added five personal house plan levels with server-side location checks, incremental coin costs, persistent account state, and updated interior/exterior cottage art.
+- Added migrations 202611280007, 202611280008, and 202611280009. They extend V6 and preserve prior tables and player records.
+- Added guest and cloud gameplay checks for dragon powers, house upgrades, social permissions, greeting flow, reporting, and blocking.
+
+### V6.1 verification
+
+- `npm run check` passed.
+- `npm test` passed all 10 automated tests, including additive migration and authorization checks.
+- `npm run build` passed and generated the static production export.
+- Production-browser guest test passed dragon scouting and cooldown, discovered-region flight restrictions, return flight, and a persistent house upgrade with the expected coin deduction.
+- Two independent Edge sessions passed public join, private kingdom creation, invalid and valid invitation codes, two-player Presence, remote movement and outfit broadcasts, shared garden state, leave and reconnect, castle entry, profession progression, cloud dragon ownership isolation, preset greetings, reporting, and block/unblock.
+- The multiplayer browser test used local Auth, a WebSocket Realtime protocol fixture, and embedded PostgreSQL executing the actual migration SQL. It did not connect to the managed Supabase project or cross external networks.
+
+### Remaining limitations
+
+Further professions, playable combat/adventures, dragon sanctuaries in every region, movable furniture, more kingdom/castle upgrade tracks, and new interiors are still future development. Production email, migration application to the hosted project, cross-device multiplayer on managed Supabase, Vercel preview, and production deployment were not performed.
+
+## Age of Kingdoms V6.2 — Careers and community construction
+
+- Added all twelve requested profession choices. New secure journey actions award Miner, Fisherman, Knight, Mage, Lumberjack, and Dragon Keeper XP. Existing tasks continue to award Farmer, Merchant, Builder, Explorer, and Blacksmith XP. Village Leader receives XP for shared construction contributions. Level titles remain visible in the HUD.
+- Added region-checked mining, timber gathering, fishing, field magic, peaceful supply adventures, and sanctuary resting. Dragon sanctuaries now serve each region, while egg hatching stays at Dragon’s Reach.
+- Added five shared kingdom building stages, with server-locked resource deductions and visible garden and keep improvements.
+- Added level-unlocked cottage furnishings with persistent account and guest settings, and added a working coin-priced Hearth Bakery that restores energy.
+- Added a private moderator roster and moderation queue with actioned/dismissed outcomes, reviewed-by records, and moderator notes. Access is provisioned by an administrator in Supabase.
+- Added migrations 202611290010, 202611290011, and 202611290012. Existing player records and earlier migrations are preserved.
+
+### V6.2 verification
+
+- TypeScript check and static build passed.
+- Ten automated tests passed. SQL-backed tests cover new role progression, region and cooldown restrictions, cottage furniture, tiered construction, moderation permissions and review, bakery purchases, original farming, and saves.
+- Guest browser checks passed dragon abilities, persistent home furniture, regional sanctuary gathering, mining, role selection and XP, and fishing with coin rewards.
+- V6 multiplayer features remain verified with two independent local browser accounts. Managed Supabase, production email, Vercel preview, and production deployment remain outside the test environment.
+
+### Remaining development and rollout limits
+
+- Village AI remains a scheduled ambient simulation. Non-graphic adventures are peaceful text-led tasks. Furniture selection is a set of unlocked decorations rather than free placement. Community construction is one shared five-stage garden/keep track. Moderation is manual and has no automatic enforcement.
+- The new migrations have not been applied to the hosted Supabase project. No source was pushed to GitHub and no Vercel deployment was made.

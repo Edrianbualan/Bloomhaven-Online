@@ -17,6 +17,7 @@ export function roomBlocked(x:number,y:number){
 }
 export const roomPlaces:Place[]=[
  ...fixtures.map(p=>({name:p.name,x:p.x+p.w/2,y:p.y+p.h})),
+ {name:'House plans',x:145,y:148},
  {name:'Exit',x:120,y:150},
 ]
 const wood=['#644238','#875847','#ad7354','#cb9265','#e0ab76']
@@ -83,4 +84,33 @@ export function drawRoom(c:CanvasRenderingContext2D){
  }
  rect(c,12,155,98,7,'#754d3d');rect(c,130,155,98,7,'#754d3d')
  outline(c,110,155,20,8,'#be885b')
+}
+
+export function houseFinish(c:CanvasRenderingContext2D,tier:number){
+ if(tier<2)return
+ const fabric=['#bd765d','#5f9185','#9f6888','#b78b55'][tier-2]
+ const edge=['#efb38c','#b8d2b4','#caa5d5','#f5d28d'][tier-2]
+ for(const x of [21,109,192]){
+  rect(c,x,23,13,14,'#553d39');rect(c,x+1,24,11,11,fabric);rect(c,x+4,27,5,5,edge);rect(c,x+6,28,1,3,'#72504b')
+ }
+ if(tier>=3){for(const x of [62,166]){
+  rect(c,x,132,14,9,'#715551');rect(c,x,132,14,5,'#aaa69d')
+  rect(c,x+2,133,10,1,edge);rect(c,x+2,140,2,3,'#654741');rect(c,x+10,140,2,3,'#654741')
+ }}
+ if(tier>=4){rect(c,133,143,27,11,'#553f3d');rect(c,134,144,25,9,fabric);for(let x=136;x<159;x+=4)rect(c,x,149,2,2,edge)}
+ if(tier===5){for(const x of [11,219]){rect(c,x,52,9,24,'#68565b');rect(c,x+1,54,7,20,'#a59aa1');rect(c,x+2,56,2,14,edge)}}
+}
+export function drawPlans(c:CanvasRenderingContext2D){
+ rect(c,140,141,11,8,'#795341');rect(c,141,141,9,5,'#eed4a1');rect(c,143,142,5,1,'#a78872');rect(c,143,144,4,1,'#a78872')
+}
+export type HouseFurniture='settee'|'hearth'|'wallmap'|'starLamp'
+export const furnitureCatalog:{id:HouseFurniture;name:string;unlock:number}[]=[
+ {id:'settee',name:'River velvet settee',unlock:2},{id:'hearth',name:'Copper hearth',unlock:3},
+ {id:'wallmap',name:'Traveler’s wall map',unlock:4},{id:'starLamp',name:'Star glass lantern',unlock:5},
+]
+export function drawFurniture(c:CanvasRenderingContext2D,items:readonly string[]){
+ if(items.includes('settee')){rect(c,26,124,38,12,'#533b3d');rect(c,28,122,34,10,'#a96669');rect(c,31,124,12,6,'#cf8b7c');rect(c,45,124,14,6,'#ba7475');rect(c,29,135,3,4,'#775044');rect(c,58,135,3,4,'#775044')}
+ if(items.includes('hearth')){rect(c,164,75,35,26,'#4f3b3c');rect(c,166,77,31,23,'#ae7655');rect(c,170,83,23,17,'#563f3d');rect(c,173,88,3,8,'#ef9b4e');rect(c,179,84,5,12,'#ffd071');rect(c,186,90,3,6,'#e27c4d');rect(c,162,101,39,3,'#d7ad78')}
+ if(items.includes('wallmap')){rect(c,82,17,49,19,'#60433b');rect(c,84,19,45,15,'#dec394');for(let x=88;x<127;x+=8){rect(c,x,21,2,10,'#71836a');rect(c,x+2,23,3,3,'#b37355')}rect(c,102,19,2,15,'#ab754f')}
+ if(items.includes('starLamp')){rect(c,205,75,3,37,'#705443');rect(c,201,70,11,10,'#f0c878');rect(c,203,72,7,6,'#fff1ae');rect(c,202,108,9,3,'#765440');rect(c,197,80,19,1,'#d6aa70')}
 }

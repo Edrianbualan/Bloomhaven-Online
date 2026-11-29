@@ -16,7 +16,7 @@ export const hallFixtures=[
 export function castleBlocked(x:number,y:number){
  return x<24||x>376||y<41||y>237||(x>263&&x<284&&(y<102||y>155))||hallFixtures.some(p=>Math.abs(p.x-x)<p.w/2+2&&y>p.y-p.h+6&&y<p.y+3)
 }
-export function castleExterior(c:CanvasRenderingContext2D){
+export function castleExterior(c:CanvasRenderingContext2D,level=0){
  const r=(x:number,y:number,w:number,h:number,fill:string)=>{c.fillStyle=fill;c.fillRect(x+keep.x,y+keep.y,w,h)}
  const stone=(x:number,y:number,w:number,h:number)=>{
   r(x-2,y-2,w+4,h+3,'#383a3c');r(x,y,w,h,'#646d6c')
@@ -41,6 +41,11 @@ export function castleExterior(c:CanvasRenderingContext2D){
   r(x,-43,10,24,'#513e4f');r(x+1,-42,8,20,'#aa5861');r(x+3,-39,4,8,'#efc67e')
  }
  r(0,-91,1,13,'#d3bd90');r(1,-90,14,6,'#b8686a');r(1,-90,12,2,'#df8d7a')
+ if(level>=1)for(const x of [-48,40]){r(x,-6,8,28,'#795745');r(x+1,-5,6,24,'#d1a66a');r(x-2,-10,12,5,'#544247');r(x+1,-14,6,5,'#b96059');r(x+2,-25,1,12,'#604545');r(x+3,-24,8,4,'#c8a669')}
+ if(level>=2)for(const x of [-30,22]){stone(x,-79,9,18);r(x-2,-82,13,5,'#45545c');r(x+2,-87,6,6,'#b85d58');r(x+4,-98,1,12,'#62433b')}
+ if(level>=3)for(const x of [-57,43]){stone(x,-26,14,25);r(x-2,-32,18,6,'#566166');r(x+2,-39,10,8,'#718080');r(x+6,-53,1,15,'#62433b');r(x+7,-52,9,4,'#e0be7b')}
+ if(level>=4)for(const x of [-9,22]){r(x,-67,17,23,'#364852');r(x+2,-65,13,2,'#8ea9a3');r(x+6,-63,2,18,'#5e7b7b');r(x+11,-63,2,18,'#5e7b7b');r(x+3,-58,11,2,'#d9c397')}
+ if(level>=5)for(const x of [-60,55]){r(x,-59,2,28,'#896c53');r(x-4,-62,10,8,'#d9bf8a');r(x-2,-60,6,4,'#f7dd9b');r(x-12,-50,26,1,'#d6b873');r(x-9,-46,20,1,'#f1d493')}
 }
 export function drawCastle(c:CanvasRenderingContext2D){
  const r=(x:number,y:number,w:number,h:number,fill:string)=>{c.fillStyle=fill;c.fillRect(x,y,w,h)}

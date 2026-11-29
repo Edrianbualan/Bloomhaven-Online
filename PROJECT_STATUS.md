@@ -1,14 +1,17 @@
-# Project status — Age of Kingdoms V6
+# Project status — Age of Kingdoms V6.2
 
 | Feature | Status |
 | --- | --- |
-| World expansion | Seven new connected outdoor maps, each 1,360 × 1,152, with walkable trails, collision, bridges, themed terrain, a travel stone and a discoverable gathering landmark. Measured new walkable area exceeds 17 original full map areas. Only nearby terrain chunks are rendered and retained. Regional layouts share a trail-and-landmark structure. More local settlements and gameplay activities are pending. |
-| Main menu | Redesigned title layout, animated castle and dragon backdrop, release marker, and preserved auth and guest flows. The kingdom browser, profession selection and other account controls remain available in-game. |
-| Villagers | 20 named, independently offset schedules in the starting village. Collision-routed commuting, sleeping, work, break, shopping, social and return states. Job-specific effects for farming, fishing, building, crafting, goods and keeper care. These effects are ambient and do not alter personal crops. Guard patrols and additional indoor jobs are partial. |
-| Dragons | Seven original species palettes, hatchling, young and adult sprites, sanctuary flight animation, egg selection, naming, following, ration care, persisted ownership, and regional multiplayer visuals. Magical powers and dragon-assisted travel are pending. |
-| Castle | Enlarged main keep with enterable throne hall, library, gallery, and an east wing with pantry, guest and dragon quarters. Additional building interiors and their workstations are pending. |
-| Smithy | Eight equipment tiers, prices, atomically saved upgrade purchases, and an equipped sprite. Arcana is descriptive. Fantasy encounters and separate workshop interior are pending. |
-| Professions | Existing Farmer, Merchant, Builder and Explorer choices, XP and titles remain available. Eight additional professions and advanced appearance creation are pending. |
-| Multiplayer | Existing room directory, private invitations, presence and interpolation with new regional and dragon data. The managed Supabase and two-network production test remains pending. Reporting, blocking and preset messages are pending. |
-| House and kingdom development | Existing farmer houses, shared gardens, and private storage remain. Housing levels and multi-stage kingdom upgrades are pending. |
-| Production | Source ZIP only. Existing GitHub, Vercel, Supabase data and Gmail SMTP have not been changed by this release. See V6_RELEASE.md. |
+| Original farm, accounts, recovery, and saves | Preserved. No hosted account or saved-progress records were changed. |
+| World | Original village and farm, seven expanded outdoor regions, travel stones, landmarks, Tala Keep with enterable halls and wing, and scheduled villagers. |
+| Buildings and NPCs | Market, smithy, bakery, tavern, cottages, keep, and royal garden are represented in the village. Twenty named villagers use scheduled movement and workplace states. Bakery, smithy, market, and community garden activities are functional. |
+| Professions | All 12 roles are selectable. Existing farming/trading/garden/keep activities and new mining, fishing, lumber, magic, adventures, smithy work, dragon care, and kingdom construction award role XP. Level titles appear in the HUD. |
+| Dragons | Seven species palettes, egg hatching in Dragon’s Reach, companion growth and feeding, regional sanctuaries, ration scouting, and unlocked-region flight. |
+| Adventures | Non-graphic landmark activities award supplies or coins. There is no combat system. |
+| Housing | Five persistent house levels plus selectable personal furniture unlocked by home tier. |
+| Community construction | Five shared kingdom development stages use member coins, ore, and timber. Visual stages update in the village garden and Tala Keep. |
+| Multiplayer | Eight-seat public/private kingdoms, invites, Presence, movement and companion broadcasts, shared garden, and separate player saves. Two local browser accounts were tested with an Auth/Realtime fixture and actual migration SQL. Managed Supabase and external-network verification remain outstanding. |
+| Moderation | Private reports, block/unblock, preset greetings, and moderator queue with review outcomes. Moderator accounts must be provisioned by an administrator through Supabase SQL. |
+| Deployment | Source and ZIP only. The hosted Supabase database, Gmail settings, GitHub repository, and Vercel deployment were not changed. |
+
+See [V6.2_RELEASE.md](V6.2_RELEASE.md) for migration order, moderator provisioning, tests, and remaining live rollout steps.

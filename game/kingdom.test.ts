@@ -26,7 +26,7 @@ test('kingdom capacity, code permissions, garden persistence and session isolati
     as 'select current_setting(''realtime.topic'',true)';
    insert into auth.users select ('00000000-0000-4000-8000-'||lpad(i::text,12,'0'))::uuid from generate_series(1,10) i;
   `)
-  for(const file of ['202611270001_farm_foundation.sql','202611270002_account_saves.sql','202611270003_house.sql','202611280004_kingdoms.sql','202611280005_professions.sql']){
+  for(const file of ['202611270001_farm_foundation.sql','202611270002_account_saves.sql','202611270003_house.sql','202611280004_kingdoms.sql','202611280005_professions.sql','202611280006_journeys.sql','202611280007_dragon_abilities.sql','202611280008_kingdom_safety.sql','202611280009_house_plans.sql','202611290010_roles_and_adventures.sql','202611290011_development_and_moderation.sql']){
    await engine.exec(await readFile(new URL('../supabase/migrations/'+file,import.meta.url),'utf8'))
   }
   await engine.exec('set role anon')
@@ -38,7 +38,7 @@ test('kingdom capacity, code permissions, garden persistence and session isolati
   type Progress={chosen:string;xp:Record<string,number>}
   const role=async(op:string,choice:string|null=null)=>(await engine.query<{result:Progress}>('select public.bloomhaven_profession($1,$2) result',[op,choice])).rows[0].result
   assert.equal((await role('read')).chosen,'Farmer')
-  await assert.rejects(role('choose','Unlisted'),/Unknown profession/)
+  await assert.rejects(role('choose','Unlisted'),/listed profession/)
   await assert.rejects(role('keep'),/Reach Tala Keep/)
   assert.equal((await role('choose','Explorer')).chosen,'Explorer')
   await engine.query("select public.bloomhaven_save('position',null,$1::jsonb)",[JSON.stringify({map:'village',x:241,y:420})])
@@ -48,6 +48,17 @@ test('kingdom capacity, code permissions, garden persistence and session isolati
   await assert.rejects(engine.query('select * from public.player_professions'),/permission denied/)
   const created=(await rpc('create',{name:'Moon Orchard'})).active!
   assert.equal(created.capacity,8);assert.equal(created.online,0);assert.ok(created.code)
+  await engine.query("select public.bloomhaven_journey('read','{}'::jsonb)")
+  await role('choose','Village Leader')
+  const develop=async(op:'read'|'build')=>(await engine.query<{result:{level:number;nextCoins:number;nextOre:number;nextLumber:number;message:string}}>('select public.bloomhaven_development($1,$2::jsonb) result',[op,'{}'])).rows[0].result
+  assert.equal((await develop('read')).level,0)
+  await engine.exec('reset role')
+  await engine.query("update public.player_journeys set data=data||'{\"ore\":1,\"lumber\":1}'::jsonb where player_id=$1",[id(1)])
+  await engine.exec('set role authenticated');await engine.query("select set_config('request.jwt.claim.sub',$1,false)",[id(1)])
+  assert.equal((await develop('build')).level,1)
+  assert.equal((await role('read')).xp['Village Leader'],15)
+  await login(2);await assert.rejects(develop('read'),/Join a kingdom/)
+  await login(1)
   const canAccess=async(topic?:string)=>{
    await engine.query("select set_config('realtime.topic',$1,false)",['kingdom:'+topic])
    await engine.exec("insert into realtime.messages values('presence')")
@@ -69,6 +80,33 @@ test('kingdom capacity, code permissions, garden persistence and session isolati
   const guest=(await rpc('join',{code:created.code})).active!
   assert.equal(guest.code,null)
   assert.equal(guest.garden,1)
+  const social=async(op:string,args={})=>(await engine.query<{result:{hidden:string[];roster:{id:string;blocked:boolean}[];inbox:{preset:string}[]}}>('select public.bloomhaven_social($1,$2::jsonb) result',[op,JSON.stringify(args)])).rows[0].result
+  await assert.rejects(social('greet',{player:id(10),preset:'hello'}),/not in your kingdom/)
+  await assert.rejects(social('greet',{player:id(1),preset:'custom text'}),/preset/)
+  await social('greet',{player:id(1),preset:'hello'})
+  await assert.rejects(social('greet',{player:id(1),preset:'thanks'}),/Wait/)
+  await login(1)
+  assert.equal((await social('list')).inbox[0]?.preset,'hello')
+  assert.deepEqual((await social('block',{player:id(2)})).hidden,[id(2)])
+  assert.deepEqual((await social('list')).inbox,[])
+  await login(2)
+  assert.deepEqual((await social('list')).hidden,[id(1)])
+  assert.deepEqual((await social('list')).roster,[])
+  await assert.rejects(social('greet',{player:id(1),preset:'thanks'}),/unavailable/)
+  await login(1)
+  await social('report',{player:id(2),category:'harassment'})
+  await assert.rejects(engine.query('select * from public.kingdom_reports'),/permission denied/)
+  await engine.exec('reset role')
+  await engine.query('insert into public.kingdom_moderators values($1)',[id(1)])
+  await engine.exec('set role authenticated');await engine.query("select set_config('request.jwt.claim.sub',$1,false)",[id(1)])
+  const moderate=async(op:'list'|'resolve',args={})=>(await engine.query<{result:{reports:{id:number;status:string;note:string|null}[]}}>('select public.bloomhaven_moderation($1,$2::jsonb) result',[op,JSON.stringify(args)])).rows[0].result
+  const queue=await moderate('list');assert.equal(queue.reports.length,1);assert.equal(queue.reports[0].status,'open')
+  await moderate('resolve',{id:queue.reports[0].id,status:'actioned',note:'Reviewed and handled'})
+  assert.equal((await moderate('list')).reports[0].note,'Reviewed and handled')
+  await login(2);await assert.rejects(moderate('list'),/Moderator access/)
+  await login(1)
+  assert.deepEqual((await social('unblock',{player:id(2)})).hidden,[])
+  await login(2)
   await canAccess(guest.topic)
   assert.equal((await rpc('heartbeat',{id:guest.id,session:sid})).active?.online,2)
   assert.equal((await rpc('garden')).active?.garden,2)
